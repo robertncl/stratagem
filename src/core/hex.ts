@@ -69,8 +69,11 @@ export function neighbors(g: GridSize, i: number): number[] {
 }
 
 export function distance(g: GridSize, a: number, b: number): number {
-  const [aq, ar] = offsetToAxial(colOf(g, a), rowOf(g, a));
-  const [bq, br] = offsetToAxial(colOf(g, b), rowOf(g, b));
+  // offsetToAxial, inlined: this runs in the pathfinder's inner loop
+  const ar = Math.floor(a / g.width);
+  const br = Math.floor(b / g.width);
+  const aq = (a % g.width) - ((ar - (ar & 1)) >> 1);
+  const bq = (b % g.width) - ((br - (br & 1)) >> 1);
   const dq = aq - bq;
   const dr = ar - br;
   return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2;
