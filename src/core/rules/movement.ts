@@ -42,9 +42,12 @@ export type EnterKind = 'move' | 'attack' | 'capture' | null;
  */
 export function enterKind(g: Game, unit: Unit, tile: number): EnterKind {
   if (!terrainAllowed(g, unit.owner, tile)) return null;
-  const def = UNITS[unit.type];
-  const others = g.unitsAt(tile).filter((u) => u.owner !== unit.owner);
+  const here = g.unitsAt(tile);
   const city = g.cityAt(tile);
+  // the common case, an empty tile, without building any lists
+  if (here.length === 0 && (!city || city.owner === unit.owner)) return 'move';
+  const def = UNITS[unit.type];
+  const others = here.filter((u) => u.owner !== unit.owner);
   const foreignCity = city && city.owner !== unit.owner ? city : undefined;
   if (others.length === 0 && !foreignCity) return 'move';
   const owner = others.length ? others[0].owner : foreignCity!.owner;
@@ -55,6 +58,30 @@ export function enterKind(g: Game, unit: Unit, tile: number): EnterKind {
   if (isWaterTile(g, tile)) return null;
   if (def.cls === 'siege' || def.cls === 'ranged') return foreignCity ? null : 'capture';
   return 'capture';
+}
+
+/**
+ * Per-tile search state, reused across calls: a tile's entries are only valid
+ * when its stamp equals the current search's, which saves clearing them.
+ */
+let stamp = new Uint32Array(0);
+let bestKey = new Int32Array(0);
+let parentOf = new Int32Array(0);
+let turnOf = new Int32Array(0);
+let search = 0;
+
+function beginSearch(tiles: number) {
+  if (stamp.length < tiles) {
+    stamp = new Uint32Array(tiles);
+    bestKey = new Int32Array(tiles);
+    parentOf = new Int32Array(tiles);
+    turnOf = new Int32Array(tiles);
+    search = 0;
+  }
+  if (++search === 0xffffffff) {
+    stamp.fill(0);
+    search = 1;
+  }
 }
 
 interface Node {
@@ -127,9 +154,8 @@ export function findPath(g: Game, unit: Unit, target: number, opts: PathOptions 
   const map = g.s.map;
   const maxMoves = UNITS[unit.type].moves;
   const maxNodes = opts.maxNodes ?? 8000;
-  const best = new Map<number, number>();
-  const parent = new Map<number, number>();
-  const turnAt = new Map<number, number>();
+  beginSearch(map.tiles.length);
+  const s = search;
   const heap = new Heap();
   const h = (t: number) => {
     const d = distance(map, t, target) - (opts.adjacent ? 1 : 0);
@@ -138,13 +164,14 @@ export function findPath(g: Game, unit: Unit, target: number, opts: PathOptions 
   const startLeft = unit.moves > 0 ? unit.moves : maxMoves;
   const startTurn = unit.moves > 0 ? 0 : 1;
   const startKey = startTurn * 100 - startLeft;
-  best.set(unit.tile, startKey);
+  stamp[unit.tile] = s;
+  bestKey[unit.tile] = startKey;
   heap.push({ tile: unit.tile, turn: startTurn, left: startLeft, key: startKey, f: startKey + h(unit.tile) });
   let explored = 0;
   let goal = -1;
   while (heap.size) {
     const cur = heap.pop()!;
-    if (cur.key !== best.get(cur.tile)) continue;
+    if (cur.key !== bestKey[cur.tile]) continue;
     if (cur.tile === target || (opts.adjacent && distance(map, cur.tile, target) <= 1 && cur.tile !== unit.tile)) {
       goal = cur.tile;
       break;
@@ -163,17 +190,17 @@ export function findPath(g: Game, unit: Unit, target: number, opts: PathOptions 
       const c = moveCost(g, unit, cur.tile, nb);
       left = c >= ALL_MOVES ? 0 : Math.max(0, left - c);
       const key = turn * 100 - left;
-      const prev = best.get(nb);
-      if (prev !== undefined && prev <= key) continue;
-      best.set(nb, key);
-      parent.set(nb, cur.tile);
-      turnAt.set(nb, turn);
+      if (stamp[nb] === s && bestKey[nb] <= key) continue;
+      stamp[nb] = s;
+      bestKey[nb] = key;
+      parentOf[nb] = cur.tile;
+      turnOf[nb] = turn;
       heap.push({ tile: nb, turn, left, key, f: key + h(nb) });
     }
   }
   if (goal < 0) return null;
   const steps: PathStep[] = [];
-  for (let t = goal; t !== unit.tile; t = parent.get(t)!) steps.push({ tile: t, turn: turnAt.get(t)! });
+  for (let t = goal; t !== unit.tile; t = parentOf[t]) steps.push({ tile: t, turn: turnOf[t] });
   return steps.reverse();
 }
 
