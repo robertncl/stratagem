@@ -62,9 +62,61 @@ export function tileLonLat(map: { width: number; hexKm: number }, i: number): [n
   return kmToLonLat(x, y);
 }
 
-function pointInPoly(lon: number, lat: number, poly: readonly LonLat[]): boolean {
-  let inside = false;
+/**
+ * A polygon's edges bucketed into latitude bands, so a point is only tested
+ * against the edges that can cross its latitude.
+ */
+interface PolyIndex {
+  minLon: number;
+  maxLon: number;
+  minLat: number;
+  maxLat: number;
+  bandH: number;
+  /** per band, the index i of each edge (poly[i - 1], poly[i]) spanning it */
+  bands: number[][];
+}
+
+const BANDS = 64;
+const polyIndex = new WeakMap<readonly LonLat[], PolyIndex>();
+
+function indexOf(poly: readonly LonLat[]): PolyIndex {
+  let ix = polyIndex.get(poly);
+  if (ix) return ix;
+  let minLon = Infinity;
+  let maxLon = -Infinity;
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  for (const [x, y] of poly) {
+    minLon = Math.min(minLon, x);
+    maxLon = Math.max(maxLon, x);
+    minLat = Math.min(minLat, y);
+    maxLat = Math.max(maxLat, y);
+  }
+  const bandH = (maxLat - minLat) / BANDS || 1;
+  const band = (lat: number) => Math.min(BANDS - 1, Math.floor((lat - minLat) / bandH));
+  const bands: number[][] = Array.from({ length: BANDS }, () => []);
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const lo = Math.min(poly[i][1], poly[j][1]);
+    const hi = Math.max(poly[i][1], poly[j][1]);
+    for (let b = band(lo); b <= band(hi); b++) bands[b].push(i);
+  }
+  ix = { minLon, maxLon, minLat, maxLat, bandH, bands };
+  polyIndex.set(poly, ix);
+  return ix;
+}
+
+function pointInPoly(lon: number, lat: number, poly: readonly LonLat[]): boolean {
+  // Outside the bounding box no edge straddles the point's latitude, or every
+  // crossing lies to its east (an even count), so the point is outside. The
+  // small margin keeps rounding in the crossing test from mattering.
+  const ix = indexOf(poly);
+  if (lat < ix.minLat || lat >= ix.maxLat || lon < ix.minLon - 1e-9 || lon > ix.maxLon + 1e-9) return false;
+  // Only edges spanning the point's latitude can cross it, and they are all
+  // in its band. Each crossing flips the result, so the order doesn't matter.
+  const edges = ix.bands[Math.min(BANDS - 1, Math.floor((lat - ix.minLat) / ix.bandH))];
+  let inside = false;
+  for (const i of edges) {
+    const j = i === 0 ? poly.length - 1 : i - 1;
     const [xi, yi] = poly[i];
     const [xj, yj] = poly[j];
     if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
