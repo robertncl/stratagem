@@ -419,6 +419,8 @@ const UNIT_EMBLEM: Record<string, string> = {
   swordsman: 'sword',
   manAtArms: 'sword',
   horseman: 'horseshoe',
+  warChariot: 'horseshoe',
+  legion: 'sword',
   knight: 'lance',
   cuirassier: 'lance',
   catapult: 'catapult',

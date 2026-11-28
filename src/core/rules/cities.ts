@@ -1,7 +1,7 @@
 // City economy: tile yields, worked tiles, growth and what can be built.
 
 import { BUILDINGS, BuildingEffects } from '../data/buildings';
-import { MAJOR_NATIONS, NationTraits } from '../data/nations';
+import { ALL_MAJORS, NationTraits } from '../data/nations';
 import { RESOURCES, TERRAIN } from '../data/terrain';
 import { UNITS, UNIT_LIST } from '../data/units';
 import { BUILDING_LIST } from '../data/buildings';
@@ -12,7 +12,7 @@ import type { BuildItem, City, CityFocus } from '../types';
 
 export const WORK_RADIUS = 2;
 export const MAX_BORDER_RADIUS = 3;
-const traitsById = new Map(MAJOR_NATIONS.map((n) => [n.id, n.traits]));
+const traitsById = new Map(ALL_MAJORS.map((n) => [n.id, n.traits]));
 
 export function traitsOf(g: Game, pid: number): NationTraits {
   return traitsById.get(g.player(pid).nation) ?? {};
@@ -169,19 +169,19 @@ export function computeCityYields(g: Game, city: City): CityYields {
 
   const candidates = workableTiles(g, city).map((t) => ({ t, y: tileYield(g, t, city) }));
   const foodMult = 1 + (traits.foodPct ?? 0);
+  const faith = faithYields(g, city);
   // food the city needs from its worked tiles, before the trait bonus
-  const foodNeed = Math.ceil((city.pop * 2) / foodMult) - (food + fx.food);
+  const foodNeed = Math.ceil((city.pop * 2) / foodMult) - (food + fx.food + faith.food);
   const worked = chooseWorkedTiles(candidates, city.pop, focusWeights(city.focus, city.pop), 0, foodNeed);
   for (const w of worked) {
     food += w.y.food;
     prod += w.y.prod;
     gold += w.y.gold;
   }
-  food += fx.food;
+  food += fx.food + faith.food;
   food = Math.floor(food * foodMult);
   const mult = difficultyMult(g, city.owner);
-  const faith = faithYields(g, city);
-  prod = Math.round((prod + fx.prod) * Math.max(0.1, 1 + fx.prodPct + (traits.prodPct ?? 0) + faith.prodPct) * mult);
+  prod = Math.round((prod + fx.prod + faith.prod) * Math.max(0.1, 1 + fx.prodPct + (traits.prodPct ?? 0) + faith.prodPct) * mult);
   gold = Math.round((gold + fx.gold + faith.gold) * (1 + fx.goldPct + (traits.goldPct ?? 0)) * mult);
   let sci = Math.round((1 + city.pop * 0.6 + fx.sci + faith.sci + (city.isCapital ? 3 : 0)) * (1 + fx.sciPct + (traits.sciPct ?? 0)) * mult);
   const culture = Math.round((1 + fx.culture + faith.culture + (city.isCapital ? 2 : 0)) * (1 + (traits.culturePct ?? 0)));
@@ -231,7 +231,7 @@ export function canBuild(g: Game, city: City, item: BuildItem): boolean {
   if (item.kind === 'wealth') return true;
   if (item.kind === 'unit') {
     const def = UNITS[item.id];
-    if (!def) return false;
+    if (!def || !g.inGame(def)) return false;
     if (def.tech && !g.hasTech(pid, def.tech)) return false;
     if (def.id === 'settler' && g.player(pid).isMinor) return false;
     if (def.needsProject && !(g.player(pid).projects ?? []).includes(def.needsProject)) return false;
@@ -239,12 +239,12 @@ export function canBuild(g: Game, city: City, item: BuildItem): boolean {
     if (def.id === 'missionary' && (g.player(pid).isMinor || !city.religion)) return false;
     // hide units replaced by something we can build
     for (const other of UNIT_LIST) {
-      if (other.replaces?.includes(def.id) && (!other.tech || g.hasTech(pid, other.tech))) return false;
+      if (other.replaces?.includes(def.id) && g.inGame(other) && (!other.tech || g.hasTech(pid, other.tech))) return false;
     }
     return true;
   }
   const b = BUILDINGS[item.id];
-  if (!b || city.buildings.includes(b.id)) return false;
+  if (!b || !g.inGame(b) || city.buildings.includes(b.id)) return false;
   if (b.tech && !g.hasTech(pid, b.tech)) return false;
   if (b.requires && !city.buildings.includes(b.requires)) return false;
   if (b.coastal && !isCoastal(g, city.tile)) return false;

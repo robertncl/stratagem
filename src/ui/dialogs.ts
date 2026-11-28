@@ -2,7 +2,8 @@
 
 import { acceptsPeace } from '../core/ai/ai';
 import { BUILDING_LIST } from '../core/data/buildings';
-import { MAJOR_NATIONS } from '../core/data/nations';
+import { majorsOf } from '../core/data/nations';
+import { formatYear, START_ERAS, StartEra } from '../core/era';
 import { ERA_NAMES, TECH_LIST } from '../core/data/techs';
 import { UNIT_LIST } from '../core/data/units';
 import type { Game } from '../core/game';
@@ -11,7 +12,6 @@ import type { Difficulty } from '../core/types';
 import { AUTOSAVE, info, SLOTS } from './storage';
 import { FLIGHT_TURNS, spaceStatus } from '../core/rules/space';
 import { FALLOUT_TURNS, SHIELD_CHANCE, SHIELD_RANGE } from '../core/rules/nuclear';
-import { MAX_TURNS } from '../core/setup';
 import { faithIcon } from './render/faith';
 import { leaderPortrait } from './render/portraits';
 import { TECHS } from '../core/data/techs';
@@ -85,7 +85,7 @@ export function confirmDialog(title: string, text: string, yes = 'Confirm', dang
 // ----------------------------------------------------------------- menu
 
 export interface MenuHandlers {
-  newGame(nation: string, difficulty: Difficulty, seed: number | undefined, reveal: boolean): void;
+  newGame(nation: string, difficulty: Difficulty, seed: number | undefined, reveal: boolean, era: StartEra): void;
   tutorial(): void;
   load(key: string): void;
   save(key: string): void;
@@ -98,7 +98,7 @@ export function showMainMenu(h: MenuHandlers, inGame: boolean) {
   body.innerHTML = `
     <div class="menu-actions">
       ${inGame ? `<button class="primary" data-act="resume">Resume</button>` : ''}
-      ${!inGame && auto ? `<button class="primary" data-act="continue">Continue — ${esc(auto.nation)}, ${auto.year} AD</button>` : ''}
+      ${!inGame && auto ? `<button class="primary" data-act="continue">Continue — ${esc(auto.nation)}, ${formatYear(auto.year)}</button>` : ''}
       <button data-act="new" ${!inGame && !auto ? 'class="primary"' : ''}>New Game</button>
       <button data-act="tutorial">Tutorial <small class="muted">· learn to play as France</small></button>
       <button data-act="loadmenu">Load Game</button>
@@ -136,7 +136,7 @@ function showSlots(h: MenuHandlers, mode: 'load' | 'save', inGame: boolean) {
         .map((k, i) => {
           const s = info(k);
           const label = k === AUTOSAVE ? 'Autosave' : `Slot ${i + (mode === 'load' ? 0 : 1)}`;
-          const desc = s ? `${esc(s.nation)} — turn ${s.turn}, ${s.year} AD · ${new Date(s.savedAt).toLocaleString()}` : 'Empty';
+          const desc = s ? `${esc(s.nation)} — turn ${s.turn}, ${formatYear(s.year)} · ${new Date(s.savedAt).toLocaleString()}` : 'Empty';
           const disabled = mode === 'load' && !s ? 'disabled' : '';
           return `<div class="slot"><button data-slot="${k}" ${disabled}>${mode === 'load' ? 'Load' : 'Save'} ${label}</button><span>${desc}</span></div>`;
         })
@@ -158,18 +158,26 @@ function showSlots(h: MenuHandlers, mode: 'load' | 'save', inGame: boolean) {
   };
 }
 
+/** The realm first selected for each start era. */
+const DEFAULT_REALM: Record<StartEra, string> = { medieval: 'france', classical: 'rome' };
+
 function showNewGame(h: MenuHandlers, inGame: boolean) {
   const body = $('menu-body');
-  let chosen = 'france';
+  let era: StartEra = 'medieval';
+  let chosen = DEFAULT_REALM[era];
   body.innerHTML = `
+    <div class="era-pick" role="radiogroup" aria-label="Start era">
+      ${(['medieval', 'classical'] as StartEra[])
+        .map((id) => {
+          const e = START_ERAS[id];
+          return `<button class="era-opt ${id === era ? 'on' : ''}" data-era="${id}" role="radio" aria-checked="${id === era}">
+            <b>${e.name} <span class="muted">· ${formatYear(e.startYear)}</span></b><small>${esc(e.blurb)}</small></button>`;
+        })
+        .join('')}
+    </div>
     <p class="muted" style="text-align:center;margin:0">Choose a realm. The rest of Europe will be led by the computer.</p>
     <div class="realm-pick">
-      <div class="nations" role="radiogroup" aria-label="Realm">
-        ${MAJOR_NATIONS.map(
-          (n) => `<button class="nation ${n.id === chosen ? 'on' : ''}" data-nation="${n.id}" role="radio" aria-checked="${n.id === chosen}" style="border-left-color:${n.color}">
-            ${leaderPortrait(n.id, 46)}<span><b>${esc(n.name)}</b><small>${esc(n.leader.name)} · ${esc(n.capital.name)}</small></span></button>`,
-        ).join('')}
-      </div>
+      <div class="nations" id="ng-nations" role="radiogroup" aria-label="Realm"></div>
       <aside class="realm-detail" id="ng-detail" aria-live="polite"></aside>
     </div>
     <div class="opts">
@@ -178,8 +186,16 @@ function showNewGame(h: MenuHandlers, inGame: boolean) {
       <label>Seed <input id="ng-seed" type="number" placeholder="random" style="width:110px"></label>
     </div>
     <div class="row-end"><button data-act="back">Back</button><button class="primary" data-act="start">Begin the reign</button></div>`;
+  const realms = () => {
+    $('ng-nations').innerHTML = majorsOf(era)
+      .map(
+        (n) => `<button class="nation ${n.id === chosen ? 'on' : ''}" data-nation="${n.id}" role="radio" aria-checked="${n.id === chosen}" style="border-left-color:${n.color}">
+          ${leaderPortrait(n.id, 46)}<span><b>${esc(n.name)}</b><small>${esc(n.leader.name)} · ${esc(n.capital.name)}</small></span></button>`,
+      )
+      .join('');
+  };
   const detail = () => {
-    const n = MAJOR_NATIONS.find((x) => x.id === chosen)!;
+    const n = majorsOf(era).find((x) => x.id === chosen)!;
     $('ng-detail').innerHTML = `
       ${leaderPortrait(n.id, 150)}
       <h2>${esc(n.leader.name)}</h2>
@@ -192,9 +208,22 @@ function showNewGame(h: MenuHandlers, inGame: boolean) {
         <dt>Starts with</dt><dd>${n.startTechs.map((t) => esc(TECHS[t].name)).join(', ')}</dd>
       </dl>`;
   };
+  realms();
   detail();
   body.onclick = (e) => {
     const el = e.target as HTMLElement;
+    const pick = el.closest<HTMLElement>('[data-era]');
+    if (pick && pick.dataset.era !== era) {
+      era = pick.dataset.era as StartEra;
+      chosen = DEFAULT_REALM[era];
+      body.querySelectorAll<HTMLElement>('.era-opt').forEach((b) => {
+        b.classList.toggle('on', b.dataset.era === era);
+        b.setAttribute('aria-checked', String(b.dataset.era === era));
+      });
+      realms();
+      detail();
+      return;
+    }
     const n = el.closest<HTMLElement>('[data-nation]');
     if (n) {
       chosen = n.dataset.nation!;
@@ -211,17 +240,19 @@ function showNewGame(h: MenuHandlers, inGame: boolean) {
       const seedRaw = (document.getElementById('ng-seed') as HTMLInputElement).value;
       const reveal = (document.getElementById('ng-reveal') as HTMLSelectElement).value === '1';
       closeDialog('dlg-menu');
-      h.newGame(chosen, diff, seedRaw ? Number(seedRaw) : undefined, reveal);
+      h.newGame(chosen, diff, seedRaw ? Number(seedRaw) : undefined, reveal, era);
     }
   };
 }
 
 // -------------------------------------------------------------- research
 
-export function unlocksOf(tech: string): string[] {
+/** What a tech unlocks: in game `g` only what exists there, else everything. */
+export function unlocksOf(tech: string, g?: Game): string[] {
   const out: string[] = [];
-  for (const u of UNIT_LIST) if (u.tech === tech) out.push(u.name);
-  for (const b of BUILDING_LIST) if (b.tech === tech) out.push(b.wonder ? `★ ${b.name}` : b.project ? `◆ ${b.name}` : b.name);
+  const here = (d: { classical?: boolean }) => !g || g.inGame(d);
+  for (const u of UNIT_LIST) if (u.tech === tech && here(u)) out.push(u.name);
+  for (const b of BUILDING_LIST) if (b.tech === tech && here(b)) out.push(b.wonder ? `★ ${b.name}` : b.project ? `◆ ${b.name}` : b.name);
   return out;
 }
 
@@ -236,7 +267,8 @@ export function showTech(g: Game, h: TechHandlers) {
   const pid = g.humanId;
   const p = g.player(pid);
   const avail = new Set(g.availableTechs(pid));
-  const eras = [...new Set(TECH_LIST.map((t) => t.era))].sort((a, b) => a - b);
+  const techs = TECH_LIST.filter((t) => g.inGame(t));
+  const eras = [...new Set(techs.map((t) => t.era))].sort((a, b) => a - b);
   const sci = g.citiesOf(pid).reduce((s, c) => s + computeCityYields(g, c).sci, 0);
   const goal = p.researchGoal ?? null;
   const path = goal ? g.techPath(pid, goal) : [];
@@ -251,14 +283,16 @@ export function showTech(g: Game, h: TechHandlers) {
     `<div class="tech-tree">${eras
       .map(
         (era) => `<section class="era"><h2>${ERA_NAMES[era]}</h2>
-      ${TECH_LIST.filter((t) => t.era === era)
+      ${techs
+        .filter((t) => t.era === era)
         .map((t) => {
           const known = p.techs.includes(t.id);
           const current = p.research === t.id;
           const cls = known ? 'known' : current ? 'current' : avail.has(t.id) ? 'avail' : 'locked';
           const step = path.indexOf(t.id);
           const cost = g.techCost(pid, t.id);
-          const unl = [...unlocksOf(t.id), ...(t.note ? [t.note] : [])].join(', ');
+          const note = g.startEra === 'classical' ? (t.classicalNote ?? t.note) : t.note;
+          const unl = [...unlocksOf(t.id, g), ...(note ? [note] : [])].join(', ');
           const prog = current ? `<div class="pbar"><i style="width:${Math.min(100, (p.researchProgress / cost) * 100)}%"></i></div>` : '';
           const status = known ? 'Known' : `${cost} science · ${turnsFor(cost - (current ? p.researchProgress : 0))} turns`;
           return `<button class="tech ${cls}${step >= 0 ? ' onpath' : ''}${t.id === goal ? ' goal' : ''}" data-tech="${t.id}" ${known ? 'disabled' : ''}
@@ -267,7 +301,7 @@ export function showTech(g: Game, h: TechHandlers) {
             <b>${esc(t.name)}</b>
             <span class="muted">${status}</span>
             ${unl ? `<span class="unl">${esc(unl)}</span>` : ''}
-            ${t.prereqs.length && !known ? `<span class="muted">Needs: ${t.prereqs.map(name).join(', ')}</span>` : ''}
+            ${g.prereqsOf(t.id).length && !known ? `<span class="muted">Needs: ${g.prereqsOf(t.id).map(name).join(', ')}</span>` : ''}
             ${prog}
           </button>`;
         })
@@ -278,7 +312,7 @@ export function showTech(g: Game, h: TechHandlers) {
   // hovering a tech lights up everything it still needs, and what it leads to
   const mark = (id: string | null) => {
     const need = new Set(id ? g.techPath(pid, id) : []);
-    const leads = new Set(id ? TECH_LIST.filter((t) => t.prereqs.includes(id)).map((t) => t.id) : []);
+    const leads = new Set(id ? techs.filter((t) => g.prereqsOf(t.id).includes(id)).map((t) => t.id) : []);
     body.querySelectorAll<HTMLElement>('[data-tech]').forEach((el) => {
       const t = el.dataset.tech!;
       el.classList.toggle('needs', !!id && t !== id && need.has(t));
@@ -394,7 +428,9 @@ export function showEmpire(g: Game, onCity: (id: number) => void) {
 
 // ------------------------------------------------------------------ help
 
-export function showHelp() {
+export function showHelp(g?: Game) {
+  const classical = g?.startEra === 'classical';
+  const faiths = RELIGION_LIST.filter((r) => !g || g.inGame(r));
   $('help-body').innerHTML = `
   <p class="help-guide">This is the short version. The <a href="guide.html" target="_blank" rel="noopener">full game guide ↗</a> covers every rule, unit, building and tech in detail.</p>
   <div class="help-cols">
@@ -419,10 +455,10 @@ export function showHelp() {
       <li>Peace treaties last at least 10 turns.</li>
     </ul></div>
     <div><h2>Faith</h2><ul>
-      <li>Every city follows a faith, shown by the badge on its name: ${RELIGION_LIST.map((r) => `${faithIcon(r.id, 13)} <b>${r.name}</b> ${r.effectText}`).join(', ')}.</li>
+      <li>Every city follows a faith, shown by the badge on its name: ${faiths.map((r) => `${faithIcon(r.id, 13)} <b>${r.name}</b> ${r.effectText}`).join(', ')}.</li>
       <li>Your <b>state religion</b> is your capital's. Cities of another faith are in dissent: −${Math.round(DISSENT_PROD_PCT * 100)}% production, and they resist longer when conquered.</li>
       <li>Cities press their faith on others within 6 tiles. Size, Temples and some wonders add pressure, and a city that is outweighed converts.</li>
-      <li>Holy cities (Rome, Tunis) give +${HOLY_CITY.gold} gold and +${HOLY_CITY.culture} culture, send out +${HOLY_CITY.pressure} pressure and never convert. The first great power to learn <b>Printing Press</b> starts the Reformation in its capital.</li>
+      <li>Holy cities (${classical ? 'Cumae, Gadir, Cenabum and Uppsala at first' : 'Rome, Tunis'}) give +${HOLY_CITY.gold} gold and +${HOLY_CITY.culture} culture, send out +${HOLY_CITY.pressure} pressure and never convert. ${classical ? 'The first great power to learn <b>Monotheism</b> founds Catholicism in its capital, the first to learn <b>Theology</b> Islam, and the first to learn <b>Printing Press</b> starts the Reformation. Once a world faith exists the old gods wane, and a realm of the old gods that learns its founding tech converts.' : 'The first great power to learn <b>Printing Press</b> starts the Reformation in its capital.'}</li>
       <li>With <b>Theology</b>, cities train <b>Missionaries</b>. Next to or inside a city of another faith, press <kbd>P</kbd> to convert it at once.</li>
     </ul></div>
     <div><h2>Super weapons</h2><ul>
@@ -435,7 +471,7 @@ export function showHelp() {
       <li><b>Conquest</b>: be the last great power standing.</li>
       <li><b>Domination</b>: hold every great power's original capital.</li>
       <li><b>Space</b>: with <b>Space Flight</b>, build the Apollo Program, then a Spaceport and the three parts of a colony ship. The first ship to arrive, ${FLIGHT_TURNS} turns after launch, wins. If your capital falls during the flight, the ship is lost.</li>
-      <li><b>Score</b>: highest score when turn ${MAX_TURNS} ends (2050 AD).</li>
+      <li><b>Score</b>: highest score when turn ${g?.s.maxTurns ?? START_ERAS.medieval.maxTurns} ends (2050 AD).</li>
       <li>You are out of the game when your last city falls.</li>
     </ul></div>
   </div>`;
@@ -456,7 +492,7 @@ export function showGameOver(g: Game, onNew: () => void, onContinue: () => void)
     .map((p) => ({ p, s: g.score(p.id) }))
     .sort((a, b) => b.s - a.s);
   $('over-body').innerHTML = `
-    <p class="subtitle">${winner ? `${esc(winner.name)} — ${kinds[w.kind]} victory in ${g.year()} AD` : 'Your realm has fallen.'}</p>
+    <p class="subtitle">${winner ? `${esc(winner.name)} — ${kinds[w.kind]} victory in ${formatYear(g.year())}` : 'Your realm has fallen.'}</p>
     <table class="grid">
       <tr><th>Realm</th><th class="num">Cities</th><th class="num">Techs</th><th class="num">Score</th></tr>
       ${ranking.map(({ p, s }) => `<tr class="${p.id === me ? 'me' : ''}"><td><span class="swatch" style="background:${p.color}"></span> ${esc(p.name)}${p.alive ? '' : ' <span class="muted">(destroyed)</span>'}</td><td class="num">${g.citiesOf(p.id).length}</td><td class="num">${p.techs.length}</td><td class="num">${s}</td></tr>`).join('')}

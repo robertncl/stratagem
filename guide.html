@@ -24,6 +24,7 @@
         <ol>
           <li><a href="#overview">Overview</a></li>
           <li><a href="#start">Getting started</a></li>
+          <li><a href="#classical">The classical start</a></li>
           <li><a href="#screen">The screen</a></li>
           <li><a href="#controls">Controls</a></li>
           <li><a href="#realms">Realms &amp; leaders</a></li>
@@ -49,13 +50,13 @@
         <section id="overview" tabindex="-1">
           <h2>Overview</h2>
           <p class="lede">
-            Stratagem is a turn-based strategy game of Western Europe, from 1400 AD to the Space Age. You lead one of eight great powers.
+            Stratagem is a turn-based strategy game of Western Europe, from 1400 AD, or from <span data-const="CLASSICAL_START">500 BC</span>, to the Space Age. You lead one of eight great powers.
             Explore the continent, found cities, research <span data-const="TECH_COUNT">51</span> technologies over
-            <span data-const="ERA_COUNT">11</span> eras, and outlast, outbuild or outfly your rivals: seven computer-led powers and
+            <span data-const="ERA_COUNT">11</span> eras (<span data-const="CLASSICAL_TECH_COUNT">57</span> in a classical game), and outlast, outbuild or outfly your rivals: seven computer-led powers and
             <span data-const="MINOR_COUNT">29</span> independent states.
           </p>
           <ul class="facts">
-            <li><b><span data-const="MAX_TURNS">325</span> turns</b>, <span data-const="YEARS_PER_TURN">2</span> years each: 1400 to <span data-const="END_YEAR">2050</span> AD.</li>
+            <li><b>Two starts.</b> <b>Medieval</b>: <span data-const="MAX_TURNS">325</span> turns, <span data-const="YEARS_PER_TURN">2</span> years each, 1400 to <span data-const="END_YEAR">2050</span> AD. <b>Classical</b>: <span data-const="CLASSICAL_TURNS">303</span> turns from <span data-const="CLASSICAL_START">500 BC</span> to 2050 AD, with Rome, Carthage and the peoples of antiquity.</li>
             <li><b>About 4,600 hexes</b> of real geography, each about 40 km across, from Ireland to the Balkans and Tunis.</li>
             <li><b>Four ways to win</b>: conquest, domination, the space race, or the highest score at the end.</li>
           </ul>
@@ -76,6 +77,7 @@
               <caption id="opts-cap">New game options</caption>
               <thead><tr><th scope="col">Option</th><th scope="col">Effect</th></tr></thead>
               <tbody>
+                <tr><th scope="row">Start era</th><td><b>Medieval</b> (the default) starts in 1400 AD with the kingdoms of late medieval Europe. <b>Classical</b> starts in <span data-const="CLASSICAL_START">500 BC</span> with the powers of antiquity; see <a href="#classical">The classical start</a>. Each era has its own eight realms to choose from.</td></tr>
                 <tr><th scope="row">Difficulty</th><td>Changes only the computer players. <b>Easy</b>: AI cities make 85% of normal yields. <b>Hard</b>: they make 125%, each AI power starts with an extra Levy and Settler, and AIs are a little keener to attack you.</td></tr>
                 <tr><th scope="row">Map</th><td><b>Known world</b> (the default) starts with the whole map charted. <b>Unexplored</b> hides everything you haven't seen yet.</td></tr>
                 <tr><th scope="row">Seed</th><td>Leave blank for a random game. Enter a number to get the same map and starting positions every time.</td></tr>
@@ -93,6 +95,19 @@
             <li><b>End the turn</b> (<kbd>Enter</kbd>). The button in the bottom-right always names the next thing that needs you.</li>
           </ol>
           <p class="note">AI powers never declare war in the first 12 turns, so you have time to expand.</p>
+        </section>
+
+        <section id="classical" tabindex="-1">
+          <h2>The classical start</h2>
+          <p>
+            Choose <b>Classical</b> on the New Game screen to begin in <span data-const="CLASSICAL_START">500 BC</span>. Rome, Carthage, Syracuse, the Gauls, the Iceni, the Marcomanni, Numidia and Illyria contend with <span data-const="CLASSICAL_MINOR_COUNT">29</span> independent peoples, from the Etruscans and the Greek cities to the Celtiberians, the Belgae and the Suiones. The game then runs on through the Middle Ages to 2050, under the same rules as a medieval one.
+          </p>
+          <ul>
+            <li><b>The calendar.</b> Early turns cover more years: <span data-const="CLASSICAL_CALENDAR">20 years a turn until 1460 AD, then 5 until 1760 AD, then 2</span>. That keeps the tech tree roughly in step with history: in computer-only games the Medieval era begins around 400 AD, the Renaissance around 1450, industry around 1720 and the Space Age around 1990.</li>
+            <li><b>Techs of antiquity.</b> Mysticism, The Wheel, Philosophy, Construction, Discipline and Monotheism exist only in classical games, and tie into the tree there: Construction leads to Engineering, Discipline to Feudalism and Monotheism to Theology. They unlock the <b>War Chariot</b> and the <b>Legion</b>, the <b>Shrine</b> and the <b>Amphitheatre</b>, and six wonders: Stonehenge, the Tower of Hercules, the Pont du Gard, the Pantheon, the Colosseum and Hadrian's Wall. Everything that is only in classical games is marked <small class="tag">Classical</small> in this guide.</li>
+            <li><b>The old gods.</b> Four faiths of antiquity are followed at the start: Hellenism, the Punic faith, Druidism and Germanic paganism. Christianity and Islam are founded later (see <a href="#faith">Faith</a>).</li>
+            <li><b>Ancient names.</b> New cities take the ancient name of the nearest town that had one, so Paris is founded as Lutetia and London as Londinium. Where antiquity left no name, the modern one is used.</li>
+          </ul>
         </section>
 
         <section id="screen" tabindex="-1">
@@ -145,11 +160,16 @@
           <h2>Realms &amp; leaders</h2>
           <p>Each great power starts at its historical capital, with its own trait and a free technology. It is led by a representative figure of its history, whose portrait you'll see on the selection screen and in diplomacy.</p>
           <div data-table="realms"></div>
+          <h3>The great powers of antiquity</h3>
+          <p>In a <a href="#classical">classical game</a> these eight powers take the stage instead.</p>
+          <div data-table="realmsClassical"></div>
           <h3>Independent states</h3>
           <p>
             Independent states can't found new cities, build wonders or train Settlers. They defend their capital, grow, build up, and will make peace with you after a few turns of war. Capture their cities to grow your realm; many are walled. The Papal States hold <b>Rome</b> and the Hafsids hold <b>Tunis</b>, the holy cities of Catholicism and Islam.
           </p>
           <ul id="minors" class="minors"></ul>
+          <p>In a classical game the independent peoples are these. Cumae, Gadir, the Carnutes and the Suiones hold the holy cities of the four old faiths.</p>
+          <ul id="minors-classical" class="minors"></ul>
         </section>
 
         <section id="land" tabindex="-1">
@@ -208,14 +228,14 @@
           <h2>Research</h2>
           <p>Every city produces science: 1, plus 0.6 per citizen, plus buildings, wonders and capital bonuses. Your science goes into one technology at a time. Leftover science carries into the next one, and science made while nothing is chosen is banked.</p>
           <ul>
-            <li><b>Cost</b> is set by era (shown below), and goes up 4% for every city you own beyond your fourth.</li>
+            <li><b>Cost</b> is set by era (shown below; Feudalism keeps the lower cost it had when it closed the old second era), and goes up 4% for every city you own beyond your fourth.</li>
             <li><b>Research goals.</b> On the research screen, click a locked tech to make it your goal. Each time research finishes, the cheapest tech on the way is picked for you. The screen numbers the path, and the top bar shows the goal.</li>
             <li><b>Hover</b> a tech to light up everything it still needs (cyan) and what it leads to (dashed).</li>
             <li>Newer units replace older ones in the build list. For example, once you can build Pikemen, Spearmen are no longer offered.</li>
-            <li>Special effects: <b>Sailing</b> and <b>Navigation</b> let units take to the sea; the first great power to learn <b>Printing Press</b> starts the Reformation; <b>Space Flight</b> opens the space race; <b>Satellites</b> chart the whole map.</li>
+            <li>Special effects: <b>Sailing</b> and <b>Navigation</b> let units take to the sea; the first great power to learn <b>Printing Press</b> starts the Reformation (and in a classical game, <b>Monotheism</b> founds Catholicism and <b>Theology</b> Islam); <b>Space Flight</b> opens the space race; <b>Satellites</b> chart the whole map.</li>
           </ul>
           <p>
-            In computer-only games the medieval eras take about 140 turns and the Space Age arrives around turn 280–300. Below is the whole tree, era by era. ★ marks a world wonder and ◆ a national project.
+            In computer-only medieval games the Renaissance arrives around turn 100 and the Space Age around turn 280–300. Below is the whole tree, era by era. ★ marks a world wonder, ◆ a national project, and <small class="tag">Classical</small> a tech or unlock that exists only in classical games.
           </p>
           <div id="tech-tree" class="tech-tree"></div>
         </section>
@@ -223,7 +243,7 @@
         <section id="units" tabindex="-1">
           <h2>Units</h2>
           <p>
-            <span data-const="UNIT_COUNT">29</span> units in six lines: infantry, mounted, ranged, siege, recon and civilians, plus super weapons.
+            <span data-const="UNIT_COUNT">29</span> units in six lines: infantry, mounted, ranged, siege, recon and civilians, plus super weapons. A classical game adds the War Chariot and the Legion (<span data-const="CLASSICAL_UNIT_COUNT">31</span> in all).
             Each line is replaced by its successor as you research, from the Levy's pitchfork to Mechanized Infantry and from the Horseman to Modern Armor.
             Units have 100 HP, heal when they don't act, and become <b>veterans</b> (★, +25% strength) after 4 fights or when trained in a city with Barracks.
           </p>
@@ -249,7 +269,7 @@
 
         <section id="buildings" tabindex="-1">
           <h2>Buildings</h2>
-          <p><span data-const="BUILDING_COUNT">27</span> buildings, from the Granary to the Spaceport. Some need another building first: Castle needs Walls, University needs a Library, and so on.</p>
+          <p><span data-const="BUILDING_COUNT">27</span> buildings, from the Granary to the Spaceport (<span data-const="CLASSICAL_BUILDING_COUNT">29</span> in a classical game, with the Shrine and the Amphitheatre). Some need another building first: Castle needs Walls, University needs a Library, and so on.</p>
           <div data-table="buildings"></div>
         </section>
 
@@ -269,11 +289,15 @@
             <li><b>State religion.</b> Your realm's faith is your capital's. A city of another faith is in <b>dissent</b> and loses <span data-const="DISSENT_PCT">20</span>% of its production. If your capital converts, your state religion changes with it, and your other cities may then be in dissent.</li>
             <li>
               <b>Pressure.</b> Each turn, every city presses its faith on every city within <span data-const="PRESSURE_RANGE">6</span> tiles (at half strength beyond 3), and twice as hard on itself.
-              A city presses with 1, plus 1 for every 4 citizens, plus its buildings (Temple +2, Cluny Abbey +2, Notre-Dame +3, El Escorial +2), plus <span data-const="HOLY_PRESSURE">3</span> for a holy city.
+              A city presses with 1, plus 1 for every 4 citizens, plus its buildings (Temple +2, Cluny Abbey +2, Notre-Dame +3, El Escorial +2; in classical games also Shrine +1, Stonehenge +2, Pantheon +2), plus <span data-const="HOLY_PRESSURE">3</span> for a holy city.
               Pressure builds up in each city, and when another faith's total outweighs the city's own by a fifth (plus a little), the city converts. The city panel shows how its people are split.
             </li>
             <li><b>Holy cities</b> make +<span data-const="HOLY_GOLD">3</span> gold and +<span data-const="HOLY_CULTURE">2</span> culture, press harder, and never convert.</li>
             <li><b>The Reformation.</b> The first great power to learn Printing Press founds Protestantism in its capital, which becomes the faith's holy city. That realm's other cities stay Catholic until it converts them.</li>
+            <li>
+              <b>In a classical game</b> every realm starts with an old faith, and the holy cities are Cumae, Gadir, Cenabum and Uppsala. The first great power to learn <b>Monotheism</b> founds Catholicism in its capital, and the first to learn <b>Theology</b> founds Islam; a capital that is already a holy city founds only one, and the next realm to learn the tech founds the other.
+              Once a world faith exists the old gods <b>wane</b>: their cities press <span data-const="WANING_PCT">50</span>% less. A great power of the old gods that learns Monotheism or Theology after its faith is founded takes it up as its state religion, as Constantine and Clovis did.
+            </li>
             <li><b>Missionaries</b> (Theology, 40 production) carry the faith of the city that trains them. Next to or inside a city of another faith, press <kbd>P</kbd> to convert it at once, which uses up the missionary. They can't preach in holy cities or in cities of realms you're at war with.</li>
             <li>AIs send missionaries mostly to win back their own dissenting cities, and are readier to make war on realms of another faith.</li>
           </ul>
@@ -329,7 +353,7 @@
             <dt>Conquest</dt><dd>Be the last great power standing.</dd>
             <dt>Domination</dt><dd>Hold the original capital of every great power at once.</dd>
             <dt>Space</dt><dd>Be the first to land a colony ship on a new world.</dd>
-            <dt>Score</dt><dd>Have the highest score when turn <span data-const="MAX_TURNS">325</span> ends (<span data-const="END_YEAR">2050</span> AD).</dd>
+            <dt>Score</dt><dd>Have the highest score when the last turn ends in <span data-const="END_YEAR">2050</span> AD: turn <span data-const="MAX_TURNS">325</span> of a medieval game, turn <span data-const="CLASSICAL_TURNS">303</span> of a classical one.</dd>
           </dl>
           <p><b>Score</b> = 8 per city + 3 per citizen + 5 per tech + 20 per world wonder + 1 per 4 tiles of territory. The Diplomacy screen shows every realm's score.</p>
           <p>You're eliminated, and lose, when your last city falls. Units alone don't keep you in the game.</p>

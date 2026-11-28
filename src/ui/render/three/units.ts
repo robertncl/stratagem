@@ -75,6 +75,32 @@ function settler(team: string): THREE.Group {
   return group([wagon, walker]);
 }
 
+/** A two-horse war chariot: the driver and a spearman stand in a light car behind the team. */
+function warChariot(team: string): THREE.Group {
+  const wood = mat(C.wood);
+  const car = [
+    box(5.0, 0.5, 4.0, wood, [0, 2.8, -2.4]),
+    box(5.2, 2.4, 0.4, mat(team), [0, 4.2, -0.4]),
+    box(0.4, 2.0, 3.8, wood, [-2.5, 4.0, -2.4]),
+    box(0.4, 2.0, 3.8, wood, [2.5, 4.0, -2.4]),
+    wheel(2.6, [-3.0, 2.6, -2.6]),
+    wheel(2.6, [3.0, 2.6, -2.6]),
+    // the pole to the yoke
+    rod(0.3, 10, mat(C.woodDark), [0, 3.6, 4.4], [Math.PI / 2, 0, 0]),
+  ];
+  const horses = [-2.1, 2.1].map((x) => {
+    const h = beast({ coat: x < 0 ? C.horse : C.horseDark });
+    h.position.set(x, 0, 10.5);
+    return h;
+  });
+  const driver = figure({ team, body: 'tunic', head: 'bare' });
+  driver.position.set(-1.2, 3.0, -2.6);
+  const warrior = figure({ team, body: 'cloak', head: 'helm', right: 'spear', left: 'round' });
+  warrior.position.set(1.3, 3.0, -2.8);
+  warrior.userData.deck = true;
+  return group([...car, ...horses, driver, warrior], [-1, 0, -2], [0, FACING, 0], 0.8);
+}
+
 function catapult(team: string): THREE.Group {
   const wood = mat(C.wood);
   const dark = mat(C.woodDark);
@@ -377,6 +403,8 @@ const BUILDERS: Record<string, (team: string) => THREE.Object3D> = {
   archer: (team) => foot(TRIO, { team, body: 'tunic', head: 'hood', left: 'bow' }),
   crossbowman: (team) => foot(TRIO, (i) => ({ team, body: 'tunic', head: 'kettle', left: i === 0 ? 'pavise' : 'crossbow' })),
   swordsman: (team) => foot(TRIO, { team, body: 'tunic', head: 'helm', right: 'sword', left: 'heater' }),
+  legion: (team) => foot(TRIO, { team, body: 'tunic', head: 'galea', right: 'sword', left: 'scutum' }),
+  warChariot,
   manAtArms: (team) => foot(TRIO, { team, body: 'armour', head: 'helm', right: 'sword', left: 'heater' }),
   musketeer: (team) => foot(TRIO, { team, body: 'coat', head: 'hat', right: 'musket' }),
   horseman: (team) =>

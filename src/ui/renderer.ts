@@ -1678,7 +1678,7 @@ export class Renderer {
       capital: city.isCapital,
       walls: b.includes('walls'),
       castle: b.includes('castle'),
-      temple: b.includes('temple'),
+      temple: b.includes('temple') || b.includes('shrine'),
       market: b.includes('market'),
       granary: b.includes('granary'),
       cathedral: b.includes('notreDame') || b.includes('cluny'),

@@ -1,4 +1,5 @@
 import type { ReligionId } from './data/religions';
+import type { StartEra } from './era';
 import type { GameMap } from './map/mapgen';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
@@ -121,6 +122,8 @@ export interface GameState {
   turn: number;
   maxTurns: number;
   startYear: number;
+  /** era the game started in (absent in saves from before classical games: medieval) */
+  startEra?: StartEra;
   difficulty: Difficulty;
   map: GameMap;
   players: Player[];

@@ -1,3 +1,4 @@
+import type { StartEra } from '../era';
 import type { ReligionId } from './religions';
 
 export interface NationTraits {
@@ -34,6 +35,10 @@ export interface NationDef {
   aggression: number;
   /** fallback city names if no gazetteer town is nearby */
   cityNames: string[];
+  /** faith at the start (default Catholic) */
+  religion?: ReligionId;
+  /** units this realm starts with besides everyone's */
+  extraUnits?: string[];
 }
 
 export const MAJOR_NATIONS: NationDef[] = [
@@ -104,6 +109,8 @@ export interface MinorDef {
   walls?: boolean;
   /** faith at the start (default Catholic) */
   religion?: ReligionId;
+  /** for messages, if not the name with its title stripped */
+  adjective?: string;
 }
 
 export const MINOR_NATIONS: MinorDef[] = [
@@ -138,7 +145,121 @@ export const MINOR_NATIONS: MinorDef[] = [
   { id: 'norway', name: 'Norwegian Realm', color: '#7a9ab0', city: { name: 'Oslo', lon: 10.75, lat: 59.91 }, size: 2 },
 ];
 
+// ------------------------------------------------------------- antiquity
+
+/** The great powers of a classical game, which starts in 500 BC. */
+export const CLASSICAL_NATIONS: NationDef[] = [
+  {
+    id: 'rome', name: 'Roman Republic', adjective: 'Roman', color: '#c62828', religion: 'hellenic',
+    leader: { name: 'Julius Caesar', title: 'Dictator of Rome', years: 'lived 100–44 BC', bio: 'He conquered Gaul, crossed the Rubicon to make himself master of Rome, and was struck down in the Senate on the Ides of March.' },
+    capital: { name: 'Roma', lon: 12.5, lat: 41.9 }, startTechs: ['masonry'], traits: { combatPct: 0.1, prodPct: 0.1 },
+    traitText: 'Legions and roads: +10% combat strength, +10% production, starts with Masonry.', aggression: 0.7,
+    cityNames: ['Ostia', 'Antium', 'Tibur', 'Praeneste', 'Veii', 'Alba Longa'],
+  },
+  {
+    id: 'carthage', name: 'Carthage', adjective: 'Carthaginian', color: '#7b1fa2', religion: 'punic',
+    leader: { name: 'Hannibal Barca', title: 'General of Carthage', years: 'lived 247–183 BC', bio: 'He marched an army and its elephants over the Alps, destroyed the Roman legions at Cannae, and fought on in Italy for fifteen years.' },
+    capital: { name: 'Carthago', lon: 10.32, lat: 36.85 }, startTechs: ['sailing'], traits: { goldPct: 0.25, prodPct: 0.15 }, extraUnits: ['settler'],
+    traitText: 'Phoenician colonies: +25% gold, +15% production, an extra Settler, starts with Sailing.', aggression: 0.6,
+    cityNames: ['Utica', 'Hadrumetum', 'Kerkouane', 'Hippo Diarrhytus', 'Thapsus', 'Neapolis'],
+  },
+  {
+    id: 'syracuse', name: 'Syracuse', adjective: 'Syracusan', color: '#2456c9', religion: 'hellenic',
+    leader: { name: 'Hieron II', title: 'King of Syracuse', years: 'reigned 270–215 BC', bio: 'For half a century he kept Syracuse rich and at peace between Rome and Carthage, and set his kinsman Archimedes to building engines of war.' },
+    capital: { name: 'Syracusae', lon: 15.29, lat: 37.08 }, startTechs: ['pottery'], traits: { sciPct: 0.2, goldPct: 0.1, prodPct: 0.1 },
+    traitText: "Archimedes' city: +20% science, +10% gold, +10% production, starts with Pottery.", aggression: 0.4,
+    cityNames: ['Leontini', 'Megara Hyblaea', 'Helorus', 'Akrai', 'Kamarina', 'Tauromenion'],
+  },
+  {
+    id: 'arverni', name: 'Gallic Confederacy', adjective: 'Gallic', color: '#2e8b3e', religion: 'druidic',
+    leader: { name: 'Vercingetorix', title: 'King of the Arverni', years: 'lived c. 82–46 BC', bio: 'He united the tribes of Gaul against Caesar, beat him at Gergovia, and surrendered at Alesia to spare his starving army.' },
+    capital: { name: 'Gergovia', lon: 3.12, lat: 45.71 }, startTechs: ['bronzeWorking'], traits: { combatPct: 0.05, foodPct: 0.1 },
+    traitText: 'Warrior tribes: +5% combat strength, +10% food, starts with Bronze Working.', aggression: 0.65,
+    cityNames: ['Nemossos', 'Corent', 'Uxellodunum', 'Gondole', 'Ricomagus', 'Icidmagus'],
+  },
+  {
+    id: 'iceni', name: 'Kingdom of the Iceni', adjective: 'Iceni', color: '#e05a8a', religion: 'druidic',
+    leader: { name: 'Boudica', title: 'Queen of the Iceni', years: 'died AD 60 or 61', bio: 'When Rome flogged her and seized her kingdom, she raised the tribes of Britain and burned Camulodunum, Londinium and Verulamium.' },
+    capital: { name: 'Venta Icenorum', lon: 1.29, lat: 52.58 }, startTechs: ['theWheel'], traits: { combatPct: 0.1 },
+    traitText: 'Chariot warriors: +10% combat strength, starts with The Wheel.', aggression: 0.6,
+    cityNames: ['Saham Toney', 'Brancaster', 'Sitomagus', 'Combretovium', 'Durolipons', 'Thetford'],
+  },
+  {
+    id: 'marcomanni', name: 'Marcomannic Kingdom', adjective: 'Marcomannic', color: '#e07a10', religion: 'germanic',
+    leader: { name: 'Maroboduus', title: 'King of the Marcomanni', years: 'reigned c. 9 BC–AD 19', bio: 'He led his people into Bohemia, drilled an army of seventy thousand on the Roman model, and ruled the strongest kingdom of the Germans.' },
+    capital: { name: 'Marobudum', lon: 14.42, lat: 50.08 }, startTechs: ['bronzeWorking'], traits: { prodPct: 0.15 },
+    traitText: 'Forest kingdom: +15% production, starts with Bronze Working.', aggression: 0.55,
+    cityNames: ['Casurgis', 'Strevinta', 'Hegetmatia', 'Budorgis', 'Eburodunum', 'Coridorgis'],
+  },
+  {
+    id: 'numidia', name: 'Kingdom of Numidia', adjective: 'Numidian', color: '#e9be00', religion: 'punic',
+    leader: { name: 'Masinissa', title: 'King of Numidia', years: 'reigned 202–148 BC', bio: 'His horsemen turned the battle of Zama against Hannibal, and he made the Numidian tribes a kingdom grown rich on grain.' },
+    capital: { name: 'Cirta', lon: 6.61, lat: 36.37 }, startTechs: ['horsebackRiding'], traits: { foodPct: 0.15 },
+    traitText: 'Horse and grain: +15% food, starts with Horseback Riding.', aggression: 0.6,
+    cityNames: ['Thugga', 'Sicca', 'Zama Regia', 'Hippo Regius', 'Thubursicum', 'Tipasa'],
+  },
+  {
+    id: 'illyria', name: 'Illyrian Kingdom', adjective: 'Illyrian', color: '#00a3a3', religion: 'hellenic',
+    leader: { name: 'Teuta', title: 'Queen of the Ardiaei', years: 'reigned c. 231–227 BC', bio: 'Her galleys raided the Adriatic and Ionian coasts, and when Roman envoys protested she had one of them killed, bringing on the First Illyrian War.' },
+    capital: { name: 'Scodra', lon: 19.51, lat: 42.07 }, startTechs: ['sailing'], traits: { goldPct: 0.15, combatPct: 0.05 },
+    traitText: 'Corsairs of the Adriatic: +15% gold, +5% combat strength, starts with Sailing.', aggression: 0.6,
+    cityNames: ['Rhizon', 'Lissus', 'Olcinium', 'Pharos', 'Issa', 'Narona'],
+  },
+];
+
+/** Independent peoples of a classical game. */
+export const CLASSICAL_MINORS: MinorDef[] = [
+  { id: 'etruscans', name: 'Etruscan League', adjective: 'Etruscan', color: '#b05a5a', city: { name: 'Clusium', lon: 11.95, lat: 43.02 }, size: 3, walls: true, religion: 'hellenic' },
+  { id: 'samnites', name: 'Samnites', adjective: 'Samnite', color: '#7a6aa8', city: { name: 'Bovianum', lon: 14.47, lat: 41.49 }, size: 2, religion: 'hellenic' },
+  { id: 'cumae', name: 'Cumae', adjective: 'Cumaean', color: '#d8c890', city: { name: 'Cumae', lon: 14.05, lat: 40.85 }, size: 2, walls: true, religion: 'hellenic' },
+  { id: 'tarentum', name: 'Tarentum', adjective: 'Tarentine', color: '#6a8fb0', city: { name: 'Tarentum', lon: 17.24, lat: 40.47 }, size: 3, walls: true, religion: 'hellenic' },
+  { id: 'sardinians', name: 'Sardinians', adjective: 'Sardinian', color: '#a8865a', city: { name: 'Caralis', lon: 9.11, lat: 39.22 }, size: 2, religion: 'punic' },
+  { id: 'ligurians', name: 'Ligurians', adjective: 'Ligurian', color: '#a84a6a', city: { name: 'Genua', lon: 8.93, lat: 44.41 }, size: 2, religion: 'druidic' },
+  { id: 'insubres', name: 'Insubres', adjective: 'Insubrian', color: '#6a9ad0', city: { name: 'Mediolanum', lon: 9.19, lat: 45.46 }, size: 3, religion: 'druidic' },
+  { id: 'massalia', name: 'Massalia', adjective: 'Massaliot', color: '#5a9a8a', city: { name: 'Massalia', lon: 5.37, lat: 43.3 }, size: 3, walls: true, religion: 'hellenic' },
+  { id: 'carnutes', name: 'Carnutes', adjective: 'Carnutian', color: '#8a8a6a', city: { name: 'Cenabum', lon: 1.9, lat: 47.9 }, size: 2, religion: 'druidic' },
+  { id: 'aedui', name: 'Aedui', adjective: 'Aeduan', color: '#9a9a50', city: { name: 'Bibracte', lon: 4.03, lat: 46.92 }, size: 3, walls: true, religion: 'druidic' },
+  { id: 'belgae', name: 'Belgae', adjective: 'Belgic', color: '#d08a4a', city: { name: 'Durocortorum', lon: 4.03, lat: 49.26 }, size: 2, religion: 'druidic' },
+  { id: 'helvetii', name: 'Helvetii', adjective: 'Helvetian', color: '#c05050', city: { name: 'Aventicum', lon: 7.04, lat: 46.88 }, size: 2, religion: 'druidic' },
+  { id: 'armoricans', name: 'Armoricans', adjective: 'Armorican', color: '#7a9ab0', city: { name: 'Darioritum', lon: -2.76, lat: 47.66 }, size: 2, religion: 'druidic' },
+  { id: 'celtiberians', name: 'Celtiberians', adjective: 'Celtiberian', color: '#b8860b', city: { name: 'Numantia', lon: -2.44, lat: 41.81 }, size: 3, walls: true, religion: 'druidic' },
+  { id: 'lusitanians', name: 'Lusitanians', adjective: 'Lusitanian', color: '#4f9a6b', city: { name: 'Olisipo', lon: -9.14, lat: 38.72 }, size: 2, religion: 'druidic' },
+  { id: 'gadir', name: 'Gadir', adjective: 'Gaditan', color: '#6f8f3f', city: { name: 'Gadir', lon: -6.29, lat: 36.53 }, size: 3, walls: true, religion: 'punic' },
+  { id: 'iberians', name: 'Iberians', adjective: 'Iberian', color: '#9c6b6b', city: { name: 'Saguntum', lon: -0.27, lat: 39.68 }, size: 2, walls: true, religion: 'punic' },
+  { id: 'mauretania', name: 'Mauretania', adjective: 'Mauretanian', color: '#a0785a', city: { name: 'Tingis', lon: -5.8, lat: 35.77 }, size: 2, religion: 'punic' },
+  { id: 'catuvellauni', name: 'Catuvellauni', adjective: 'Catuvellaunian', color: '#5a7fa8', city: { name: 'Verlamion', lon: -0.34, lat: 51.75 }, size: 2, religion: 'druidic' },
+  { id: 'silures', name: 'Silures', adjective: 'Silurian', color: '#9aa0a8', city: { name: 'Venta Silurum', lon: -2.77, lat: 51.61 }, size: 2, religion: 'druidic' },
+  { id: 'votadini', name: 'Votadini', adjective: 'Votadinian', color: '#7a7a9a', city: { name: 'Traprain Law', lon: -2.67, lat: 55.96 }, size: 2, walls: true, religion: 'druidic' },
+  { id: 'hibernians', name: 'Hibernians', adjective: 'Hibernian', color: '#6a8a5a', city: { name: 'Tara', lon: -6.61, lat: 53.58 }, size: 2, religion: 'druidic' },
+  { id: 'suiones', name: 'Suiones', adjective: 'Suionic', color: '#4a7ac0', city: { name: 'Uppsala', lon: 17.64, lat: 59.86 }, size: 2, religion: 'germanic' },
+  { id: 'dani', name: 'Dani', adjective: 'Danish', color: '#c06a7a', city: { name: 'Lejre', lon: 11.97, lat: 55.6 }, size: 2, religion: 'germanic' },
+  { id: 'chatti', name: 'Chatti', adjective: 'Chattan', color: '#a05050', city: { name: 'Mattium', lon: 9.28, lat: 51.13 }, size: 2, religion: 'germanic' },
+  { id: 'lugii', name: 'Lugii', adjective: 'Lugian', color: '#c0a0a0', city: { name: 'Calisia', lon: 18.09, lat: 51.76 }, size: 2, religion: 'germanic' },
+  { id: 'vindelici', name: 'Vindelici', adjective: 'Vindelician', color: '#8a6a4a', city: { name: 'Manching', lon: 11.5, lat: 48.72 }, size: 3, walls: true, religion: 'druidic' },
+  { id: 'noricum', name: 'Noricum', adjective: 'Norican', color: '#9a6a8a', city: { name: 'Noreia', lon: 14.43, lat: 46.73 }, size: 2, walls: true, religion: 'druidic' },
+  { id: 'pannonians', name: 'Pannonians', adjective: 'Pannonian', color: '#7a6a8a', city: { name: 'Siscia', lon: 16.37, lat: 45.48 }, size: 2, religion: 'hellenic' },
+];
+
+/** The great powers of a game that starts in `era`. */
+export function majorsOf(era: StartEra): NationDef[] {
+  return era === 'classical' ? CLASSICAL_NATIONS : MAJOR_NATIONS;
+}
+
+/** The independent states of a game that starts in `era`. */
+export function minorsOf(era: StartEra): MinorDef[] {
+  return era === 'classical' ? CLASSICAL_MINORS : MINOR_NATIONS;
+}
+
+/** Every great power, of either era. */
+export const ALL_MAJORS: NationDef[] = [...MAJOR_NATIONS, ...CLASSICAL_NATIONS];
+const ALL_MINORS: MinorDef[] = [...MINOR_NATIONS, ...CLASSICAL_MINORS];
+
+/** The great power with this id, of either era. */
+export function majorDef(id: string): NationDef | undefined {
+  return ALL_MAJORS.find((n) => n.id === id);
+}
+
 /** Faith a nation follows at the start of the game. */
 export function homeReligion(nation: string): ReligionId {
-  return MINOR_NATIONS.find((m) => m.id === nation)?.religion ?? 'catholic';
+  return majorDef(nation)?.religion ?? ALL_MINORS.find((m) => m.id === nation)?.religion ?? 'catholic';
 }

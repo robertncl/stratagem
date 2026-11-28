@@ -1,6 +1,6 @@
 # Stratagem
 
-A turn-based 4X strategy game for the browser, set in Western Europe from 1400 AD to the Space Age.
+A turn-based 4X strategy game for the browser, set in Western Europe from 1400 AD, or from 500 BC, to the Space Age.
 Pick one of eight great powers, then explore, expand, exploit and exterminate against computer-controlled rivals and 29 independent states.
 
 ## Play
@@ -16,10 +16,11 @@ The game opens at the main menu. New to the game? Choose **Tutorial**. It starts
 
 For the full rules, open **Game Guide** from the main menu or the Help screen (it's `guide.html` next to the game). It covers every system in detail: realms and leaders, terrain, cities, research, combat, faith, diplomacy, super weapons and the space race. Its tables of techs, units, buildings and wonders are generated from the game's data, so they always match the rules.
 
-Otherwise, choose **New Game**, pick a realm, and set the options:
+Otherwise, choose **New Game**, pick a start era and a realm, and set the options:
 
 | Option | Effect |
 | --- | --- |
+| Start era | *Medieval* (the default) starts in 1400 AD with the kingdoms of late medieval Europe. *Classical* starts in 500 BC with Rome, Carthage and the peoples of antiquity, and plays on through the Middle Ages to 2050 (see below). |
 | Difficulty | Changes AI yields only. Easy: AI cities produce 85% of normal yields. Hard: they produce 125%, each AI power starts with an extra Levy and Settler, and AIs are a little keener to attack you. |
 | Map | *Known world* (the default) starts with the whole map charted. *Unexplored* starts it hidden. |
 | Seed | Leave blank for a random game. Enter a number to get the same map and starting positions every time. |
@@ -40,7 +41,7 @@ npm run preview    # serves dist/ at http://localhost:4173
 - **Map.** About 4,600 hexes (58 × 80, each about 40 km across), generated from real geography: coastlines from Ireland to the Balkans and Tunis, the Alps, Pyrenees and Apennines, 26 rivers (they act as roads and add gold), forests, marshes and resources. New cities take the name of the nearest real town.
 - **Nations.** England, France, Castile, Portugal, the Holy Roman Empire, Burgundy, Venice and the Kalmar Union. Each starts at its historical capital with its own trait and starting tech, and is led by a representative historic figure, whose portrait appears on the realm selection screen and in diplomacy: Elizabeth I, Louis XIV, Isabella I, Henry the Navigator, Charles V, Philip the Good, Doge Francesco Foscari and Margaret I. Scotland, Aragon, the Papal States, the Hanseatic League, the Hafsids and two dozen more are independent states you can conquer.
 - **Economy.** Each citizen works one tile within two hexes of its city, on land the city has claimed. Cities pick the tiles themselves, guided by a focus you set in the city panel (balanced, food, production or gold), and give up output for food rather than starve when they can. Opening a city outlines its worked tiles on the map and shows each tile's yields. Cities grow on food, build with production, earn gold and science, and push their borders out with culture. Gold pays unit and building upkeep and can rush-buy production.
-- **Research.** 51 technologies over eleven eras: from Pottery through the medieval eras, the Renaissance, the Reformation and the Enlightenment (reached around turn 140 in an all-AI game), then the Industrial, Modern, Atomic and Information eras to the Space Age (Space Flight, Satellites, Robotics, Fusion), reached around turn 280–300. Satellites chart the whole map. On the research screen (`T`), click an available technology to study it, or a locked one to make it your **goal**: research then picks each step on the way by itself, and the screen numbers the path. Hover a technology to light up everything it still needs and what it leads to. Each city beyond your fourth makes research 4% more expensive. Technologies unlock 27 units, 26 buildings, 14 world wonders and 4 national projects:
+- **Research.** 51 technologies (57 in a classical game) over eleven eras: from Pottery through the Ancient, Classical and Medieval eras, the Renaissance, the Reformation and the Enlightenment (reached around turn 140 in an all-AI game), then the Industrial, Modern, Atomic and Information eras to the Space Age (Space Flight, Satellites, Robotics, Fusion), reached around turn 280–300. Satellites chart the whole map. On the research screen (`T`), click an available technology to study it, or a locked one to make it your **goal**: research then picks each step on the way by itself, and the screen numbers the path. Hover a technology to light up everything it still needs and what it leads to. Each city beyond your fourth makes research 4% more expensive. Technologies unlock 27 units, 26 buildings, 14 world wonders and 4 national projects:
   - **Units.** Each line is replaced by its successor: Levy → Spearman → Pikeman (or Swordsman → Man-at-Arms) → Musketeer → Rifleman → Infantry → Mechanized Infantry; Horseman → Knight → Cuirassier → Cavalry → Tank → Modern Armor; Archer → Crossbowman → Gatling Gun → Machine Gun; Catapult → Trebuchet → Cannon → Artillery → Rocket Artillery (range 3). Plus Scouts, Settlers and Missionaries.
   - **Modern buildings.** Public School, Factory, Railway Station, Hospital, Power Plant, Stock Exchange, Broadcast Tower, Supermarket, Research Lab, Nuclear Plant and Spaceport.
   - **Wonders.** From Cluny Abbey, Notre-Dame and the Medici Bank to the Royal Society, Crystal Palace, Eiffel Tower, Curie Institute, CERN and the International Space Station.
@@ -53,6 +54,12 @@ npm run preview    # serves dist/ at http://localhost:4173
   - AIs develop the bomb once a rival has it or they are at war with a great power, keep up to two weapons, and launch at most one every 5 turns. They only strike great powers they've been at war with for a while, never where the blast would hit their own cities or drag in another great power, and more readily when they are losing.
 - **War.** Combat strength takes terrain, fortification, walls, veterancy and unit matchups into account. Pikes beat horse, and siege engines double against cities. Archers and siege engines shoot two tiles without retaliation. To capture a city, kill every defender, then move a melee or mounted unit in. With Sailing, units can embark onto coastal waters, and with Navigation onto the open ocean.
 - **Faith.** Every city follows Catholicism (+2 culture), Islam (+2 science) or, once the first great power learns Printing Press and starts the Reformation in its capital, Protestantism (+2 gold). Your state religion is your capital's; cities of another faith are in dissent (−20% production) and resist longer when conquered. Cities press their faith on others within 6 tiles, more so when large or with a Temple, Cluny Abbey, Notre-Dame or El Escorial, and a city that is outweighed converts. Rome and Tunis are holy cities: +3 gold, +2 culture, extra pressure, and they never convert. With Theology, cities train **Missionaries**, which convert a city of another faith next to them at once (`P`). AIs are readier to make war on realms of another faith.
+- **The classical start.** Choose *Classical* to begin in 500 BC with eight powers of antiquity: Rome (Julius Caesar), Carthage (Hannibal Barca), Syracuse (Hieron II), the Gallic Confederacy (Vercingetorix), the Iceni (Boudica), the Marcomanni (Maroboduus), Numidia (Masinissa) and Illyria (Teuta), among 29 independent peoples from the Etruscans and Massalia to the Celtiberians and the Suiones.
+  - **Calendar.** Turns cover 20 years until 1460 AD, then 5 until 1760, then 2, so the tech tree keeps roughly to history (all-AI games reach the Medieval era around 400 AD, the Renaissance around 1450 and the Space Age around 1990), and the last of 303 turns ends in 2050.
+  - **Content of antiquity.** Six techs exist only in classical games (Mysticism, The Wheel, Philosophy, Construction, Discipline, Monotheism) and tie into the tree there (Construction leads to Engineering, Discipline to Feudalism, Monotheism to Theology). They bring the War Chariot and the Legion, the Shrine and the Amphitheatre, and six wonders: Stonehenge, the Tower of Hercules, the Pont du Gard, the Pantheon, the Colosseum and Hadrian's Wall.
+  - **The old gods.** Realms start with Hellenism, the Punic faith, Druidism or Germanic paganism, with holy cities at Cumae, Gadir, Cenabum and Uppsala. The first great power to learn Monotheism founds Catholicism, and the first to learn Theology founds Islam. Then the old faiths wane (half pressure), and a realm of the old gods that learns a world faith's founding tech converts to it.
+  - **Ancient names.** New cities take the ancient name of the nearest town that had one (Lutetia, Londinium, Lugdunum…).
+  - The era names in the tech tree follow history in both starts: Ancient, Classical, Medieval, then the Renaissance onwards. A medieval game plays exactly as before: none of the classical content exists in it.
 - **Diplomacy.** Declare war, sue for peace, and accept or reject AI peace offers. Peace treaties last at least 10 turns.
 - **Victory.** There are four ways to win:
   - Conquest: be the last great power standing.
@@ -96,6 +103,7 @@ index.html           page shell: map canvas, HUD and <dialog>s
 guide.html           the game guide (a second page of the site)
 src/main.ts          entry point: wires the menu to createGame()
 src/core/            pure game logic: no DOM, runs headless
+  era.ts             the two start eras (1400 AD, 500 BC) and their calendars
   hex.ts             hex grid maths (pointy-top, odd-r offset)
   rng.ts             seeded PRNG and noise
   map/geography.ts   Western Europe in lon/lat: coasts, ranges, rivers, towns

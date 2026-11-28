@@ -1,6 +1,7 @@
-// Creates a new game on the Western Europe map.
+// Creates a new game on the Western Europe map, in 1400 or in 500 BC.
 
-import { homeReligion, MAJOR_NATIONS, MINOR_NATIONS } from './data/nations';
+import { homeReligion, majorsOf, minorsOf } from './data/nations';
+import { formatYear, START_ERAS, StartEra } from './era';
 import { foundStartingReligions } from './rules/religion';
 import { distance, hexCenter, neighbors, tilesInRadius } from './hex';
 import { Game } from './game';
@@ -8,13 +9,15 @@ import { generateMap, GameMap, lonLatToKm, nearestLandTile } from './map/mapgen'
 import { TERRAIN } from './data/terrain';
 import type { Difficulty, GameState, Player } from './types';
 
-/** Turn 325 ends in 2050 AD. */
-export const MAX_TURNS = 325;
+/** Turn 325 of a medieval game ends in 2050 AD. */
+export const MAX_TURNS = START_ERAS.medieval.maxTurns;
 
 export interface NewGameOptions {
   seed?: number;
   /** nation id the human plays, or null for an all-AI game */
   humanNation: string | null;
+  /** the era the game starts in (default medieval) */
+  era?: StartEra;
   difficulty?: Difficulty;
   maxTurns?: number;
   /** include independent minor states */
@@ -46,9 +49,12 @@ function newPlayer(id: number, fields: Partial<Player> & Pick<Player, 'nation' |
 
 export function createGame(opts: NewGameOptions): Game {
   const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
+  const era = opts.era ?? 'medieval';
+  const majors = majorsOf(era);
+  const minors = minorsOf(era);
   const map = generateMap({ seed });
   const players: Player[] = [];
-  for (const n of MAJOR_NATIONS) {
+  for (const n of majors) {
     const human = n.id === opts.humanNation;
     players.push(
       newPlayer(players.length, {
@@ -65,12 +71,12 @@ export function createGame(opts: NewGameOptions): Game {
     );
   }
   if (opts.minors !== false) {
-    for (const m of MINOR_NATIONS) {
+    for (const m of minors) {
       players.push(
         newPlayer(players.length, {
           nation: m.id,
           name: m.name,
-          adjective: m.name.replace(/^(Kingdom|Duchy|Republic|County|Crown|Emirate|Lordship|Margraviate) of /, ''),
+          adjective: m.adjective ?? m.name.replace(/^(Kingdom|Duchy|Republic|County|Crown|Emirate|Lordship|Margraviate) of /, ''),
           color: m.color,
           isMinor: true,
           techs: ['masonry', 'bronzeWorking'],
@@ -85,8 +91,9 @@ export function createGame(opts: NewGameOptions): Game {
     seed,
     rng: seed ^ 0x9e3779b9,
     turn: 1,
-    maxTurns: opts.maxTurns ?? MAX_TURNS,
-    startYear: 1400,
+    maxTurns: opts.maxTurns ?? START_ERAS[era].maxTurns,
+    startYear: START_ERAS[era].startYear,
+    ...(era === 'medieval' ? {} : { startEra: era }),
     difficulty: opts.difficulty ?? 'normal',
     map,
     players,
@@ -110,7 +117,7 @@ export function createGame(opts: NewGameOptions): Game {
   };
 
   // Majors first so their capitals take precedence.
-  MAJOR_NATIONS.forEach((n, i) => {
+  majors.forEach((n, i) => {
     const p = players[i];
     const tile = nearestLandTile(map, n.capital.lon, n.capital.lat);
     if (map.tiles[tile].t === 'marsh' || map.tiles[tile].t === 'desert') map.tiles[tile].t = 'plains';
@@ -119,12 +126,12 @@ export function createGame(opts: NewGameOptions): Game {
     g.claimTiles(city);
     p.originalCapital = city.id;
     const hard = !p.isHuman && state.difficulty === 'hard';
-    const start = ['levy', 'levy', 'scout', 'settler', ...(hard ? ['levy', 'settler'] : [])];
+    const start = ['levy', 'levy', 'scout', 'settler', ...(n.extraUnits ?? []), ...(hard ? ['levy', 'settler'] : [])];
     for (const type of start) g.createUnit(type, p.id, type === 'scout' ? freeLand(neighbors(map, tile)[0]) : tile);
   });
 
-  MINOR_NATIONS.forEach((m, k) => {
-    const p = players[MAJOR_NATIONS.length + k];
+  minors.forEach((m, k) => {
+    const p = players[majors.length + k];
     if (!p) return;
     const tile = minorSite(g, map, m.city.lon, m.city.lat);
     if (tile < 0) {
@@ -145,7 +152,8 @@ export function createGame(opts: NewGameOptions): Game {
 
   foundStartingReligions(g);
   g.refreshVisibility();
-  g.log('info', `The year is ${state.startYear}. Europe awaits its masters.`, []);
+  if (era === 'classical') g.log('info', `The year is ${formatYear(state.startYear)}. Rome and Carthage look to the western sea.`, []);
+  else g.log('info', `The year is ${state.startYear}. Europe awaits its masters.`, []);
   return g;
 }
 

@@ -167,9 +167,9 @@ export function pennant(team: string, height: number, at: V3 = [0, 0, 0], flag =
 
 // -------------------------------------------------------------- people
 
-export type Head = 'bare' | 'hood' | 'cap' | 'kettle' | 'helm' | 'greathelm' | 'morion' | 'hat' | 'cowl' | 'shako' | 'steelhelmet';
+export type Head = 'bare' | 'hood' | 'cap' | 'kettle' | 'helm' | 'galea' | 'greathelm' | 'morion' | 'hat' | 'cowl' | 'shako' | 'steelhelmet';
 export type RightHand = 'none' | 'spear' | 'pike' | 'sword' | 'pitchfork' | 'musket' | 'staff' | 'lance' | 'torch' | 'cross' | 'rifle' | 'sabre';
-export type LeftHand = 'none' | 'round' | 'heater' | 'pavise' | 'bow' | 'crossbow' | 'bundle' | 'book';
+export type LeftHand = 'none' | 'round' | 'heater' | 'scutum' | 'pavise' | 'bow' | 'crossbow' | 'bundle' | 'book';
 
 export interface FigureOpts {
   team: string;
@@ -286,6 +286,12 @@ export function figure(o: FigureOpts): THREE.Group {
       parts.push(ball(1.9, helmMat, [0, 14.1, 0], [1, 1.05, 1], 1));
       parts.push(box(0.4, 2.0, 0.4, helmMat, [0, 13.4, 1.8]));
       break;
+    case 'galea':
+      // the Roman legionary's helmet: a bowl with cheek guards and a crest worn across it
+      parts.push(ball(1.9, helmMat, [0, 14.1, 0], [1, 1.0, 1], 1));
+      for (const s of [-1, 1]) parts.push(box(0.3, 1.8, 1.2, helmMat, [s * 1.75, 13.0, 0.6]));
+      parts.push(ball(0.9, team, [0, 16.2, 0], [2.2, 1.1, 0.5], 0));
+      break;
     case 'greathelm':
       parts.push(cyl(1.85, 1.95, 3.6, helmMat, [0, 12.1, 0]));
       parts.push(ball(1.85, helmMat, [0, 15.7, 0], [1, 0.4, 1], 0));
@@ -376,6 +382,14 @@ export function figure(o: FigureOpts): THREE.Group {
       const s: [number, number][] = [[-2.4, 2.8], [2.4, 2.8], [2.4, 0.4], [1.6, -1.8], [0, -3.4], [-1.6, -1.8], [-2.4, 0.4]];
       parts.push(slab('heater', s, 0.5, team, [-3.4, 8.8, 2.0], [0, -0.9, 0]));
       parts.push(slab('heaterChief', [[-2.4, 2.8], [2.4, 2.8], [2.4, 1.6], [-2.4, 1.6]], 0.6, mat(tone(o.team, 1.5)), [-3.4, 8.8, 2.0], [0, -0.9, 0]));
+      break;
+    }
+    case 'scutum': {
+      // the legionary's tall oblong shield, with a light stripe and an iron boss
+      const at: V3 = [-3.3, 8.2, 2.0];
+      parts.push(slab('scutum', [[-2.1, 3.8], [2.1, 3.8], [2.1, -3.8], [-2.1, -3.8]], 0.5, team, at, [0, -0.9, 0]));
+      parts.push(slab('scutumSpine', [[-0.35, 3.8], [0.35, 3.8], [0.35, -3.8], [-0.35, -3.8]], 0.62, mat(tone(o.team, 1.5)), at, [0, -0.9, 0]));
+      parts.push(ball(0.75, mat(C.steel, 1), [-3.65, 8.2, 2.3], [1, 1, 1], 0));
       break;
     }
     case 'pavise':

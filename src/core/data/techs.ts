@@ -1,3 +1,5 @@
+import type { StartEra } from '../era';
+
 export interface TechDef {
   id: string;
   name: string;
@@ -6,33 +8,52 @@ export interface TechDef {
   prereqs: string[];
   /** extra effects described in text (unit/building unlocks are derived) */
   note?: string;
+  /** the note in a classical game, where it differs */
+  classicalNote?: string;
+  /** exists only in games that start in the classical era (see era.ts) */
+  classical?: boolean;
+  /** further prerequisites in a classical game, which tie its own techs into the tree */
+  classicalPrereqs?: string[];
 }
 
 const ERA_COST = [0, 30, 110, 300, 700, 1400, 2400, 2800, 3100, 3400, 3700, 4000];
 
-const t = (id: string, name: string, era: number, prereqs: string[], note?: string): TechDef => ({
+const t = (id: string, name: string, era: number, prereqs: string[], note?: string, more: Partial<TechDef> = {}): TechDef => ({
   id,
   name,
   era,
   cost: ERA_COST[era],
   prereqs,
   note,
+  ...more,
 });
 
+/** A tech of the classical start only. */
+const classical = (id: string, name: string, era: number, prereqs: string[], note?: string): TechDef => t(id, name, era, prereqs, note, { classical: true });
+
 const list: TechDef[] = [
+  // Ancient
   t('pottery', 'Pottery', 1, []),
   t('masonry', 'Masonry', 1, []),
   t('archery', 'Archery', 1, []),
   t('horsebackRiding', 'Horseback Riding', 1, []),
   t('sailing', 'Sailing', 1, [], 'Units can embark onto coastal waters'),
   t('bronzeWorking', 'Bronze Working', 1, []),
+  classical('mysticism', 'Mysticism', 1, []),
+  classical('theWheel', 'The Wheel', 1, []),
+  // Classical
   t('writing', 'Writing', 2, ['pottery']),
   t('currency', 'Currency', 2, ['bronzeWorking']),
   t('ironWorking', 'Iron Working', 2, ['bronzeWorking']),
   t('mathematics', 'Mathematics', 2, ['masonry']),
-  t('feudalism', 'Feudalism', 2, ['bronzeWorking', 'horsebackRiding']),
-  t('theology', 'Theology', 3, ['writing']),
-  t('engineering', 'Engineering', 3, ['mathematics']),
+  classical('philosophy', 'Philosophy', 2, ['writing', 'mysticism']),
+  classical('construction', 'Construction', 2, ['theWheel', 'mathematics']),
+  classical('discipline', 'Discipline', 2, ['ironWorking']),
+  classical('monotheism', 'Monotheism', 2, ['philosophy'], 'The first great power to discover it founds Catholicism'),
+  // Medieval (Feudalism keeps the cost it had as the last tech of its old era)
+  t('feudalism', 'Feudalism', 3, ['bronzeWorking', 'horsebackRiding'], undefined, { cost: ERA_COST[2], classicalPrereqs: ['discipline'] }),
+  t('theology', 'Theology', 3, ['writing'], undefined, { classicalNote: 'The first great power to discover it founds Islam', classicalPrereqs: ['monotheism'] }),
+  t('engineering', 'Engineering', 3, ['mathematics'], undefined, { classicalPrereqs: ['construction'] }),
   t('chivalry', 'Chivalry', 3, ['feudalism']),
   t('machinery', 'Machinery', 3, ['ironWorking', 'mathematics', 'archery']),
   t('banking', 'Banking', 3, ['currency', 'writing']),
@@ -78,6 +99,11 @@ const list: TechDef[] = [
   t('fusion', 'Fusion', 11, ['nuclearFission', 'satellites']),
 ];
 
+/** A tech's prerequisites in a game that starts in `era`. */
+export function prereqsIn(t: TechDef, era: StartEra): string[] {
+  return era === 'classical' && t.classicalPrereqs ? [...t.prereqs, ...t.classicalPrereqs] : t.prereqs;
+}
+
 export const TECHS: Record<string, TechDef> = Object.fromEntries(list.map((x) => [x.id, x]));
 export const TECH_LIST = list;
-export const ERA_NAMES = ['', 'Early Medieval', 'High Medieval', 'Late Medieval', 'Renaissance', 'Reformation', 'Enlightenment', 'Industrial', 'Modern', 'Atomic', 'Information', 'Space Age'];
+export const ERA_NAMES = ['', 'Ancient', 'Classical', 'Medieval', 'Renaissance', 'Reformation', 'Enlightenment', 'Industrial', 'Modern', 'Atomic', 'Information', 'Space Age'];

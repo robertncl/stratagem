@@ -7,8 +7,8 @@ import { TUTORIAL } from './ui/tutorial';
 installDialogFallbacks();
 
 const app = new App();
-app.onNewGame = (nation, difficulty, seed, revealMap) => {
-  const game = createGame({ humanNation: nation, difficulty, seed, revealMap });
+app.onNewGame = (nation, difficulty, seed, revealMap, era) => {
+  const game = createGame({ humanNation: nation, difficulty, seed, revealMap, era });
   app.start(game);
 };
 app.onTutorial = () => {

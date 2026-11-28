@@ -6,7 +6,7 @@
 
 import { BUILDINGS } from '../data/buildings';
 import { homeReligion } from '../data/nations';
-import { DISSENT_PROD_PCT, HOLY_CITY, RELIGIONS, RELIGION_LIST, ReligionId } from '../data/religions';
+import { DISSENT_PROD_PCT, HOLY_CITY, RELIGIONS, RELIGION_LIST, ReligionDef, ReligionId } from '../data/religions';
 import { distance } from '../hex';
 import type { Game } from '../game';
 import type { City, Unit } from '../types';
@@ -33,12 +33,24 @@ export function holyReligion(g: Game, city: City): ReligionId | null {
   return null;
 }
 
-/** Pressure a city sends out each turn: bigger cities, temples and holy cities preach harder. */
+/** Share of their pressure the faiths of antiquity keep once a world faith has been founded. */
+export const WANING = 0.5;
+
+/** Has a faith that is not one of antiquity's been founded? Then the old gods wane. */
+export function oldGodsWane(g: Game): boolean {
+  return Object.keys(g.s.religions ?? {}).some((id) => !RELIGIONS[id as ReligionId].classical);
+}
+
+/**
+ * Pressure a city sends out each turn: bigger cities, temples and holy cities
+ * preach harder, and the faiths of antiquity half as hard once a world faith exists.
+ */
 export function pressureOf(g: Game, city: City): number {
   if (!city.religion) return 0;
   let p = 1 + Math.floor(city.pop / 4);
   for (const b of city.buildings) p += BUILDINGS[b].effects.faith ?? 0;
   if (holyReligion(g, city) === city.religion) p += HOLY_CITY.pressure;
+  if (RELIGIONS[city.religion].classical && oldGodsWane(g)) p *= WANING;
   return p;
 }
 
@@ -52,18 +64,22 @@ export interface FaithYields {
   culture: number;
   sci: number;
   gold: number;
+  food: number;
+  prod: number;
   /** production modifier, as a fraction */
   prodPct: number;
 }
 
 /** What a city gets from the faith it follows, its holy city status and any dissent. */
 export function faithYields(g: Game, city: City): FaithYields {
-  const out: FaithYields = { culture: 0, sci: 0, gold: 0, prodPct: 0 };
+  const out: FaithYields = { culture: 0, sci: 0, gold: 0, food: 0, prod: 0, prodPct: 0 };
   if (!city.religion) return out;
   const fx = RELIGIONS[city.religion].effects;
   out.culture += fx.culture ?? 0;
   out.sci += fx.sci ?? 0;
   out.gold += fx.gold ?? 0;
+  out.food += fx.food ?? 0;
+  out.prod += fx.prod ?? 0;
   if (holyReligion(g, city) === city.religion) {
     out.gold += HOLY_CITY.gold;
     out.culture += HOLY_CITY.culture;
@@ -88,11 +104,19 @@ export function seedCityFaith(g: Game, city: City) {
   city.faith = { [rel]: START_FAITH };
 }
 
-/** Holy cities of the faiths that exist in 1400: the capitals of the Papal States and the Hafsids. */
+/** The tech that founds `r` in this game, if a tech founds it. */
+export function foundingTech(g: Game, r: ReligionDef): string | undefined {
+  return g.startEra === 'classical' ? (r.classicalFoundedBy ?? r.foundedBy) : r.foundedBy;
+}
+
+/**
+ * Holy cities of the faiths that exist at the start: in 1400 the capitals of
+ * the Papal States and the Hafsids, in 500 BC those of the faiths of antiquity.
+ */
 export function foundStartingReligions(g: Game) {
   const religions = (g.s.religions ??= {});
   for (const r of RELIGION_LIST) {
-    if (r.foundedBy || religions[r.id]) continue;
+    if (!g.inGame(r) || foundingTech(g, r) || religions[r.id]) continue;
     const holder = g.s.players.find((p) => p.nation === r.holyCityOf);
     const city = holder ? g.city(holder.originalCapital) : undefined;
     religions[r.id] = { holyCity: city ? city.id : -1, founded: 1 };
@@ -132,22 +156,39 @@ export function syncStateReligion(g: Game, pid: number) {
   }
 }
 
-/** The first great power to discover a founding tech starts that faith in its capital. */
+/**
+ * The first great power to discover a founding tech starts that faith in its
+ * capital, unless its capital is already the holy city of a faith founded by
+ * a tech: then the faith waits for the next realm to discover it.
+ */
 export function onTechDiscovered(g: Game, pid: number, tech: string) {
   const p = g.player(pid);
   if (p.isMinor) return;
   for (const r of RELIGION_LIST) {
-    if (r.foundedBy !== tech) continue;
+    if (foundingTech(g, r) !== tech) continue;
     const religions = (g.s.religions ??= {});
     if (religions[r.id]) continue;
     const cap = g.capitalOf(pid);
     if (!cap) continue;
+    const seat = holyReligion(g, cap);
+    if (seat && foundingTech(g, RELIGIONS[seat])) continue;
     religions[r.id] = { holyCity: cap.id, founded: g.s.turn };
     const faith = (cap.faith ??= {});
     faith[r.id] = Math.max(faith[r.id] ?? 0, ...Object.values(faith).map((v) => (v ?? 0) * 2), START_FAITH * 2);
-    g.log('religion', `The Reformation begins in ${cap.name}: ${p.name} breaks with Rome and founds ${r.name}.`, [], cap.tile);
+    const text = (r.founding ?? '{faith} is founded in {city}.').replace('{city}', cap.name).replace('{realm}', p.name).replace('{faith}', r.name);
+    g.log('religion', text, [], cap.tile);
     convertCity(g, cap, r.id, 'founding');
   }
+  // a realm of the old gods that learns the teaching of a world faith takes it up, as Constantine and Clovis did
+  const old = p.religion ? RELIGIONS[p.religion] : undefined;
+  const cap = g.capitalOf(pid);
+  if (!old?.classical || !cap) return;
+  const r = RELIGION_LIST.find((x) => !x.classical && foundingTech(g, x) === tech && g.s.religions?.[x.id]);
+  if (!r) return;
+  const faith = (cap.faith ??= {});
+  faith[r.id] = Math.max(faith[r.id] ?? 0, ...Object.values(faith).map((v) => (v ?? 0) * 2), START_FAITH * 2);
+  g.log('religion', `${p.name} turns from the old gods and adopts ${r.name} as its state religion.`, [pid], cap.tile);
+  convertCity(g, cap, r.id, 'founding');
 }
 
 /** One turn of religious pressure across the map. */

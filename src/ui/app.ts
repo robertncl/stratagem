@@ -6,6 +6,7 @@ import { TECHS } from '../core/data/techs';
 import { RESOURCES, TERRAIN } from '../core/data/terrain';
 import { UNITS, isMilitary, isRanged } from '../core/data/units';
 import type { Game } from '../core/game';
+import { formatYear, shortYear, StartEra } from '../core/era';
 import { distance } from '../core/hex';
 import {
   availableBuilds,
@@ -121,7 +122,7 @@ export class App {
   menu() {
     showMainMenu(
       {
-        newGame: (nation, difficulty, seed, reveal) => this.onNewGame?.(nation, difficulty, seed, reveal),
+        newGame: (nation, difficulty, seed, reveal, era) => this.onNewGame?.(nation, difficulty, seed, reveal, era),
         tutorial: () => this.onTutorial?.(),
         load: (key) => {
           const g = storage.load(key);
@@ -138,7 +139,7 @@ export class App {
     );
   }
 
-  onNewGame?: (nation: string, difficulty: 'easy' | 'normal' | 'hard', seed: number | undefined, reveal: boolean) => void;
+  onNewGame?: (nation: string, difficulty: 'easy' | 'normal' | 'hard', seed: number | undefined, reveal: boolean, era: StartEra) => void;
   onTutorial?: () => void;
 
   // ---------------------------------------------------------------- input
@@ -254,7 +255,7 @@ export class App {
     $('tb-research').addEventListener('click', () => this.openTech());
     $('btn-diplomacy').addEventListener('click', () => this.openDiplomacy());
     $('btn-empire').addEventListener('click', () => this.openEmpire());
-    $('btn-help').addEventListener('click', () => showHelp());
+    $('btn-help').addEventListener('click', () => showHelp(this.game));
     $('btn-menu').addEventListener('click', () => this.menu());
     $('log-list').addEventListener('click', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tile]')?.dataset.tile;
@@ -342,7 +343,7 @@ export class App {
         break;
       case 'h':
       case '?':
-        showHelp();
+        showHelp(this.game);
         break;
       case 'Escape':
         if (this.aiming !== null) this.aiming = null;
@@ -719,7 +720,7 @@ export class App {
         ? `<span class="neg">Choose research</span> <span class="muted">(+${t.sci})</span>`
         : 'All knowledge attained';
     $('tb-research').classList.toggle('needed', !p.research && g.availableTechs(this.me).length > 0);
-    $('tb-turn').innerHTML = `Turn ${g.s.turn}/${g.s.maxTurns} · <b>${g.year()} AD</b>`;
+    $('tb-turn').innerHTML = `Turn ${g.s.turn}/${g.s.maxTurns} · <b>${formatYear(g.year())}</b>`;
   }
 
   private renderSelection() {
@@ -864,7 +865,7 @@ export class App {
     const projects = items.filter((b) => b.kind === 'building' && BUILDINGS[b.id].project);
     const wealth = items.filter((b) => b.kind === 'wealth');
     el.innerHTML = `
-      <div class="cp-head"><h2>${city.isCapital ? '★ ' : ''}${esc(city.name)}<div class="sub">Size ${city.pop} · founded ${g.year(city.founded)} AD${city.unrest ? ` · <span class="neg">unrest ${city.unrest} turns</span>` : ''}</div></h2>
+      <div class="cp-head"><h2>${city.isCapital ? '★ ' : ''}${esc(city.name)}<div class="sub">Size ${city.pop} · founded ${formatYear(g.year(city.founded))}${city.unrest ? ` · <span class="neg">unrest ${city.unrest} turns</span>` : ''}</div></h2>
       <button class="close" data-act="close" aria-label="Close">✕</button></div>
       <div class="cp-body">
         <div class="yields">
@@ -1175,7 +1176,7 @@ export class App {
   private renderLog() {
     const entries = this.game.s.log.filter((e) => this.relevant(e)).slice(-60);
     $('log-list').innerHTML = entries
-      .map((e) => `<li class="${e.kind}" ${e.tile !== undefined ? `data-tile="${e.tile}"` : ''}><span class="t">${this.game.year(e.turn)}</span>${esc(e.text)}</li>`)
+      .map((e) => `<li class="${e.kind}" ${e.tile !== undefined ? `data-tile="${e.tile}"` : ''}><span class="t">${shortYear(this.game.year(e.turn))}</span>${esc(e.text)}</li>`)
       .join('');
     const log = $('log');
     log.scrollTop = log.scrollHeight;

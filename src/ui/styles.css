@@ -430,3 +430,10 @@ table.grid tr.me td { background: rgb(201 162 74 / 0.08); }
 .menu-link:hover { border-color: var(--gold); background: #363a43; }
 .help-guide { margin: 0 0 12px; color: var(--muted); }
 .help-guide a { color: var(--gold-bright); }
+
+/* New Game: the era the game starts in */
+.era-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin: 4px 0 10px; }
+.era-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 9px 12px; }
+.era-opt b { font: 600 16px var(--serif); }
+.era-opt small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.era-opt.on { background: #3a3524; border-color: var(--gold-bright); }
