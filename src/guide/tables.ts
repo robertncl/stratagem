@@ -3,13 +3,14 @@
 // can be tested headless.
 
 import { BUILDING_LIST, BuildingDef } from '../core/data/buildings';
-import { MAJOR_NATIONS, MINOR_NATIONS } from '../core/data/nations';
-import { DISSENT_PROD_PCT, DISSENT_UNREST, HOLY_CITY, RELIGION_LIST } from '../core/data/religions';
-import { ERA_NAMES, TECHS, TECH_LIST } from '../core/data/techs';
+import { CLASSICAL_MINORS, majorsOf, minorsOf, MINOR_NATIONS } from '../core/data/nations';
+import { DISSENT_PROD_PCT, DISSENT_UNREST, HOLY_CITY, RELIGIONS, RELIGION_LIST } from '../core/data/religions';
+import { ERA_NAMES, prereqsIn, TECHS, TECH_LIST } from '../core/data/techs';
+import { CLASSICAL_CALENDAR, formatYear, inEra, START_ERAS, StartEra, yearOf } from '../core/era';
 import { RESOURCES, TERRAIN } from '../core/data/terrain';
 import { UNIT_LIST, UNITS, UnitDef } from '../core/data/units';
 import { PEACE_TREATY_TURNS, YEARS_PER_TURN } from '../core/game';
-import { PRESSURE_RANGE } from '../core/rules/religion';
+import { PRESSURE_RANGE, WANING } from '../core/rules/religion';
 import { AI_LAUNCH_COOLDOWN, FALLOUT_TURNS, SHIELD_CHANCE, SHIELD_RANGE } from '../core/rules/nuclear';
 import { FLIGHT_TURNS } from '../core/rules/space';
 import { MAX_BORDER_RADIUS, WORK_RADIUS, growthThreshold } from '../core/rules/cities';
@@ -17,9 +18,26 @@ import { MAX_TURNS } from '../core/setup';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
+const count = <T extends { classical?: boolean }>(list: T[], era: StartEra) => list.filter((x) => inEra(x, era)).length;
+const isBuilding = (b: BuildingDef) => !b.wonder && !b.project;
+
+/** "20 years a turn until 1460 AD, then 5 until 1760 AD, then 2": the classical calendar in words. */
+function classicalCalendarText(): string {
+  const start = START_ERAS.classical.startYear;
+  return CLASSICAL_CALENDAR.map(([, step], k) => {
+    const next = CLASSICAL_CALENDAR[k + 1];
+    const until = next ? ` until ${formatYear(yearOf('classical', start, next[0]))}` : '';
+    return k === 0 ? `${step} years a turn${until}` : `then ${step}${until}`;
+  }).join(', ');
+}
+
 /** Numbers the prose quotes, by name, so the text follows the rules when they are retuned. */
 export const CONSTANTS: Record<string, string | number> = {
   MAX_TURNS,
+  CLASSICAL_TURNS: START_ERAS.classical.maxTurns,
+  CLASSICAL_START: formatYear(START_ERAS.classical.startYear),
+  CLASSICAL_CALENDAR: classicalCalendarText(),
+  WANING_PCT: Math.round((1 - WANING) * 100),
   END_YEAR: 1400 + MAX_TURNS * YEARS_PER_TURN,
   YEARS_PER_TURN,
   PEACE_TREATY_TURNS,
@@ -36,13 +54,22 @@ export const CONSTANTS: Record<string, string | number> = {
   SHIELD_RANGE,
   SHIELD_PCT: Math.round(SHIELD_CHANCE * 100),
   AI_LAUNCH_COOLDOWN,
-  TECH_COUNT: TECH_LIST.length,
+  TECH_COUNT: count(TECH_LIST, 'medieval'),
+  CLASSICAL_TECH_COUNT: count(TECH_LIST, 'classical'),
   ERA_COUNT: ERA_NAMES.length - 1,
-  UNIT_COUNT: UNIT_LIST.length,
-  BUILDING_COUNT: BUILDING_LIST.filter((b) => !b.wonder && !b.project).length,
-  WONDER_COUNT: BUILDING_LIST.filter((b) => b.wonder).length,
+  UNIT_COUNT: count(UNIT_LIST, 'medieval'),
+  CLASSICAL_UNIT_COUNT: count(UNIT_LIST, 'classical'),
+  BUILDING_COUNT: count(BUILDING_LIST.filter(isBuilding), 'medieval'),
+  CLASSICAL_BUILDING_COUNT: count(BUILDING_LIST.filter(isBuilding), 'classical'),
+  WONDER_COUNT: count(BUILDING_LIST.filter((b) => b.wonder), 'medieval'),
+  CLASSICAL_WONDER_COUNT: count(BUILDING_LIST.filter((b) => b.wonder), 'classical'),
   MINOR_COUNT: MINOR_NATIONS.length,
+  CLASSICAL_MINOR_COUNT: CLASSICAL_MINORS.length,
 };
+
+/** The mark on things that exist only in classical games. */
+const CLASSICAL_TAG = ' <small class="tag" title="Only in games that start in the classical era">Classical</small>';
+const tagged = (d: { classical?: boolean }) => (d.classical ? CLASSICAL_TAG : '');
 
 /** Rows of a table: each cell is [html, sort value?]. */
 type Cell = string | [html: string, value: string | number];
@@ -92,13 +119,13 @@ const eraOf = (id?: string) => (id ? TECHS[id].era : 0);
 
 // --------------------------------------------------------------- realms
 
-export function realmsTable(portrait: (nation: string) => string): TableSpec {
+export function realmsTable(portrait: (nation: string) => string, era: StartEra = 'medieval'): TableSpec {
   return {
-    id: 't-realms',
-    caption: 'The eight great powers',
+    id: era === 'classical' ? 't-realms-classical' : 't-realms',
+    caption: `The eight great powers of ${formatYear(START_ERAS[era].startYear)}`,
     rowHeader: 1,
     head: [{ label: '' }, { label: 'Realm' }, { label: 'Leader' }, { label: 'Capital' }, { label: 'Trait' }, { label: 'Starts with' }],
-    rows: MAJOR_NATIONS.map((n) => [
+    rows: majorsOf(era).map((n) => [
       portrait(n.id),
       `<span class="swatch" style="background:${n.color}"></span> ${esc(n.name)}`,
       `<b>${esc(n.leader.name)}</b><br><small>${esc(n.leader.title)}, ${esc(n.leader.years)}</small>`,
@@ -109,10 +136,14 @@ export function realmsTable(portrait: (nation: string) => string): TableSpec {
   };
 }
 
-export function minorsList(): string {
-  return MINOR_NATIONS.map(
-    (m) => `<li><span class="swatch" style="background:${m.color}"></span> <b>${esc(m.name)}</b> <span class="muted">· ${esc(m.city.name)}, size ${m.size}${m.walls ? ', walled' : ''}${m.religion === 'islam' ? ', Muslim' : ''}</span></li>`,
-  ).join('');
+export function minorsList(era: StartEra = 'medieval'): string {
+  return minorsOf(era)
+    .map((m) => {
+      // in 1400 most follow Catholicism, so only the others are noted
+      const faith = m.religion && (era === 'classical' || m.religion !== 'catholic') ? `, ${RELIGIONS[m.religion].adjective}` : '';
+      return `<li><span class="swatch" style="background:${m.color}"></span> <b>${esc(m.name)}</b> <span class="muted">· ${esc(m.city.name)}, size ${m.size}${m.walls ? ', walled' : ''}${esc(faith)}</span></li>`;
+    })
+    .join('');
 }
 
 // ------------------------------------------------------------- the land
@@ -166,16 +197,25 @@ export function techTree(): string {
   return eras
     .map((era) => {
       const techs = TECH_LIST.filter((t) => t.era === era);
-      const cost = techs[0].cost;
-      return `<section class="era-block" aria-labelledby="era-${era}"><h4 id="era-${era}">${esc(ERA_NAMES[era])} <small class="muted">· ${cost.toLocaleString('en')} science each</small></h4>
+      const costs = techs.map((t) => t.cost);
+      const [lo, hi] = [Math.min(...costs), Math.max(...costs)];
+      const cost = lo === hi ? `${lo.toLocaleString('en')} science each` : `${lo.toLocaleString('en')}–${hi.toLocaleString('en')} science`;
+      return `<section class="era-block" aria-labelledby="era-${era}"><h4 id="era-${era}">${esc(ERA_NAMES[era])} <small class="muted">· ${cost}</small></h4>
         <ul class="techs">${techs
           .map((t) => {
             const unl = [
-              ...UNIT_LIST.filter((u) => u.tech === t.id).map((u) => esc(u.name)),
-              ...BUILDING_LIST.filter((b) => b.tech === t.id).map((b) => (b.wonder ? `★ ${esc(b.name)}` : b.project ? `◆ ${esc(b.name)}` : esc(b.name))),
+              ...UNIT_LIST.filter((u) => u.tech === t.id).map((u) => esc(u.name) + tagged(u)),
+              ...BUILDING_LIST.filter((b) => b.tech === t.id).map((b) => (b.wonder ? `★ ${esc(b.name)}` : b.project ? `◆ ${esc(b.name)}` : esc(b.name)) + tagged(b)),
               ...(t.note ? [esc(t.note)] : []),
+              ...(t.classicalNote ? [`${esc(t.classicalNote)} (classical games)`] : []),
             ];
-            return `<li id="tech-${t.id}"><b>${esc(t.name)}</b>${t.prereqs.length ? `<span class="needs">needs ${t.prereqs.map((p) => `<a href="#tech-${p}">${esc(TECHS[p].name)}</a>`).join(', ')}</span>` : ''}<span class="unl">${unl.join(' · ')}</span></li>`;
+            const link = (p: string) => `<a href="#tech-${p}">${esc(TECHS[p].name)}</a>`;
+            const extra = prereqsIn(t, 'classical').filter((p) => !t.prereqs.includes(p));
+            const needs = [
+              ...(t.prereqs.length ? [`needs ${t.prereqs.map(link).join(', ')}`] : []),
+              ...(extra.length ? [`${t.prereqs.length ? 'and' : 'needs'}, in a classical game, ${extra.map(link).join(', ')}`] : []),
+            ];
+            return `<li id="tech-${t.id}"><b>${esc(t.name)}</b>${tagged(t)}${needs.length ? `<span class="needs">${needs.join(' ')}</span>` : ''}<span class="unl">${unl.join(' · ')}</span></li>`;
           })
           .join('')}</ul></section>`;
     })
@@ -225,7 +265,7 @@ export function unitsTable(): TableSpec {
       .sort((a, b) => eraOf(a.tech) - eraOf(b.tech))
       .map((u) => [
         `<span class="unit-pic" data-unit="${u.id}" aria-hidden="true"></span>`,
-        `<b>${esc(u.name)}</b><br><small class="muted">${esc(u.description)}</small>`,
+        `<b>${esc(u.name)}</b>${tagged(u)}<br><small class="muted">${esc(u.description)}</small>`,
         CLASS_NAME[u.cls],
         [u.tech ? `${techName(u.tech)}<br><small class="muted">${esc(ERA_NAMES[eraOf(u.tech)])}</small>` : 'Start', eraOf(u.tech) * 100 + (u.tech ? TECH_LIST.findIndex((t) => t.id === u.tech) : 0)],
         String(u.cost),
@@ -258,7 +298,7 @@ export function buildingsTable(): TableSpec {
     rows: BUILDING_LIST.filter((b) => !b.wonder && !b.project)
       .sort((a, b) => eraOf(a.tech) - eraOf(b.tech))
       .map((b) => [
-        `<b>${esc(b.name)}</b>`,
+        `<b>${esc(b.name)}</b>${tagged(b)}`,
         [techName(b.tech), eraOf(b.tech) * 100 + TECH_LIST.findIndex((t) => t.id === b.tech)],
         String(b.cost),
         String(b.upkeep),
@@ -275,7 +315,7 @@ export function wondersTable(): TableSpec {
     head: [{ label: 'Wonder' }, { label: 'Tech' }, { label: 'Cost', num: true }, { label: 'Effect' }],
     rows: BUILDING_LIST.filter((b) => b.wonder)
       .sort((a, b) => eraOf(a.tech) - eraOf(b.tech))
-      .map((b) => [`★ <b>${esc(b.name)}</b>`, `${techName(b.tech)} <small class="muted">· ${esc(ERA_NAMES[eraOf(b.tech)])}</small>`, String(b.cost), effects(b)]),
+      .map((b) => [`★ <b>${esc(b.name)}</b>${tagged(b)}`, `${techName(b.tech)} <small class="muted">· ${esc(ERA_NAMES[eraOf(b.tech)])}</small>`, String(b.cost), effects(b)]),
   };
 }
 
@@ -303,14 +343,20 @@ export function faithsTable(icon: (rel: string) => string): TableSpec {
     rowHeader: 1,
     head: [{ label: '' }, { label: 'Faith' }, { label: 'City bonus' }, { label: 'Holy city' }, { label: 'How it starts' }],
     rows: RELIGION_LIST.map((r) => {
-      const holder = MINOR_NATIONS.find((m) => m.id === r.holyCityOf);
-      return [
-        icon(r.id),
-        `<b>${esc(r.name)}</b>`,
-        esc(r.effectText),
-        holder ? `${esc(holder.city.name)} <small class="muted">(${esc(holder.name)})</small>` : 'The capital of its founder',
-        r.foundedBy ? `Founded by the first great power to learn ${techName(r.foundedBy)}` : r.id === 'islam' ? 'Granada and the Maghreb' : 'The great powers and most independent states',
-      ];
+      const holder = [...MINOR_NATIONS, ...CLASSICAL_MINORS].find((m) => m.id === r.holyCityOf);
+      const holy = holder ? `${esc(holder.city.name)} <small class="muted">(${esc(holder.name)})</small>` : '';
+      const founder = (tech: string) => `founded by the first great power to learn ${techName(tech)}`;
+      let start: string;
+      let city = holy || 'The capital of its founder';
+      if (r.classical) {
+        const followers = majorsOf('classical').filter((n) => n.religion === r.id).map((n) => esc(n.name));
+        start = `Followed by ${followers.join(', ')} and their neighbours`;
+      } else if (r.classicalFoundedBy) {
+        const medieval = r.id === 'islam' ? 'Granada and the Maghreb' : 'the great powers and most independent states';
+        start = `Medieval games: ${medieval}. Classical games: ${founder(r.classicalFoundedBy)}`;
+        city = `${holy} in medieval games; its founder's capital in classical ones`;
+      } else start = founder(r.foundedBy!).replace(/^f/, 'F');
+      return [icon(r.id), `<b>${esc(r.name)}</b>${tagged(r)}`, esc(r.effectText), city, start];
     }),
   };
 }

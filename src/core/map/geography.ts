@@ -370,3 +370,79 @@ export const GAZETTEER: ReadonlyArray<readonly [string, number, number]> = [
   ['Norrköping', 16.19, 58.59], ['Arendal', 8.77, 58.46], ['Skien', 9.61, 59.21], ['Haugesund', 5.27, 59.41],
   ['Helsingborg', 12.69, 56.05], ['Rønne', 14.7, 55.1], ['Nakskov', 11.13, 54.83],
 ];
+
+/**
+ * What the towns of the gazetteer were called in antiquity, where they
+ * existed: the names a classical game gives new cities (see Game.cityNameFor).
+ */
+const ANCIENT_NAMES: Record<string, string> = {
+  // British Isles
+  London: 'Londinium', York: 'Eboracum', Bristol: 'Abona', Southampton: 'Clausentum', Exeter: 'Isca Dumnoniorum',
+  Canterbury: 'Durovernum', Cambridge: 'Duroliponte', Lincoln: 'Lindum', Nottingham: 'Margidunum', Chester: 'Deva',
+  Carlisle: 'Luguvalium', Newcastle: 'Pons Aelius', Gloucester: 'Glevum', Leicester: 'Ratae', Shrewsbury: 'Viroconium',
+  Swansea: 'Leucarum', Caernarfon: 'Segontium', Aberdeen: 'Devana', Perth: 'Bertha', Dublin: 'Eblana', Armagh: 'Emain Macha',
+  // Gaul
+  Paris: 'Lutetia', Lyon: 'Lugdunum', Marseille: 'Massalia', Bordeaux: 'Burdigala', Toulouse: 'Tolosa', Nantes: 'Condevincum',
+  Rouen: 'Rotomagus', Orléans: 'Cenabum', Reims: 'Durocortorum', Dijon: 'Divio', Rennes: 'Condate', Brest: 'Gesoscribate',
+  Calais: 'Gesoriacum', Amiens: 'Samarobriva', Metz: 'Divodurum', Strasbourg: 'Argentoratum', Besançon: 'Vesontio',
+  Grenoble: 'Cularo', Avignon: 'Avennio', Montpellier: 'Lattara', Narbonne: 'Narbo', Perpignan: 'Ruscino', Limoges: 'Augustoritum',
+  Clermont: 'Augustonemetum', Poitiers: 'Lemonum', Tours: 'Caesarodunum', Bayonne: 'Lapurdum', 'Le Mans': 'Vindinum',
+  Bourges: 'Avaricum', Troyes: 'Augustobona', Nice: 'Nikaia', Toulon: 'Telo Martius', Cherbourg: 'Coriallum', Angers: 'Juliomagus',
+  Périgueux: 'Vesunna', Rodez: 'Segodunum', Nevers: 'Noviodunum', Chartres: 'Autricum', 'Le Puy': 'Anicium', Pau: 'Beneharnum',
+  Ajaccio: 'Adiacium', Bastia: 'Mariana', Auxerre: 'Autessiodurum',
+  // Low Countries, Germany, the Alps and the Danube
+  Utrecht: 'Traiectum', Maastricht: 'Mosae Traiectum', Cologne: 'Colonia Agrippina', Aachen: 'Aquae Granni', Frankfurt: 'Nida',
+  Mainz: 'Mogontiacum', Trier: 'Augusta Treverorum', Augsburg: 'Augusta Vindelicorum', Regensburg: 'Castra Regina',
+  Heidelberg: 'Lopodunum', Passau: 'Batavis', Kalisz: 'Calisia', Vienna: 'Vindobona', Linz: 'Lentia', Salzburg: 'Iuvavum',
+  Innsbruck: 'Veldidena', Graz: 'Flavia Solva', Klagenfurt: 'Virunum', Buda: 'Aquincum', Pressburg: 'Gerulata', Győr: 'Arrabona',
+  Pécs: 'Sopianae', Zagreb: 'Andautonia', Ljubljana: 'Emona', Esztergom: 'Solva', Szeged: 'Partiscum', Zürich: 'Turicum',
+  Geneva: 'Genava', Basel: 'Augusta Raurica', Chur: 'Curia',
+  // Italy and the Adriatic
+  Venice: 'Altinum', Milan: 'Mediolanum', Genoa: 'Genua', Turin: 'Augusta Taurinorum', Florence: 'Florentia', Pisa: 'Pisae',
+  Siena: 'Saena', Naples: 'Neapolis', Bologna: 'Felsina', Verona: 'Verona', Padua: 'Patavium', Trento: 'Tridentum',
+  Bergamo: 'Bergomum', Brescia: 'Brixia', Mantua: 'Mantua', Ravenna: 'Ravenna', Parma: 'Parma', Modena: 'Mutina',
+  Ancona: 'Ancona', Perugia: 'Perusia', Pescara: 'Aternum', Bari: 'Barium', Taranto: 'Tarentum', Brindisi: 'Brundisium',
+  Lecce: 'Lupiae', Foggia: 'Arpi', Salerno: 'Salernum', Cosenza: 'Consentia', Reggio: 'Rhegium', Palermo: 'Panormus',
+  Messina: 'Messana', Catania: 'Catana', Agrigento: 'Akragas', Trapani: 'Drepanum', Cagliari: 'Caralis',
+  Sassari: 'Turris Libisonis', Oristano: 'Tharros', Olbia: 'Olbia', Trieste: 'Tergeste', Udine: 'Aquileia',
+  Aosta: 'Augusta Praetoria', Lucca: 'Luca', Viterbo: 'Tarquinii', Gaeta: 'Caieta', Benevento: 'Beneventum', Potenza: 'Potentia',
+  Catanzaro: 'Scylletium', Spoleto: 'Spoletium', Rimini: 'Ariminum', Como: 'Comum', Pavia: 'Ticinum', Asti: 'Hasta',
+  Valletta: 'Melite', Ragusa: 'Epidaurum', Split: 'Salona', Zara: 'Iader', Fiume: 'Tarsatica', Pola: 'Pola', Kotor: 'Acruvium',
+  Durazzo: 'Epidamnos', Valona: 'Aulon', Osijek: 'Mursa', Belgrade: 'Singidunum', Corfu: 'Corcyra',
+  // Iberia
+  Toledo: 'Toletum', Madrid: 'Complutum', Lisbon: 'Olisipo', Porto: 'Portus Cale', Coimbra: 'Aeminium', Braga: 'Bracara',
+  Évora: 'Ebora', Faro: 'Ossonoba', Seville: 'Hispalis', Córdoba: 'Corduba', Granada: 'Iliberis', Málaga: 'Malaca',
+  Cádiz: 'Gadir', Almería: 'Baria', Cartagena: 'Qart Hadasht', Valencia: 'Valentia', Alicante: 'Lucentum', Barcelona: 'Barcino',
+  Tarragona: 'Tarraco', Lleida: 'Ilerda', Zaragoza: 'Salduie', Huesca: 'Osca', Pamplona: 'Pompaelo', León: 'Legio',
+  'A Coruña': 'Brigantium', Salamanca: 'Salmantica', Cáceres: 'Norba', Mérida: 'Emerita Augusta', Cuenca: 'Segobriga',
+  'San Sebastián': 'Oiasso', Jaén: 'Castulo', Huelva: 'Onoba', Palma: 'Palma', Girona: 'Gerunda', Lugo: 'Lucus Augusti',
+  Segovia: 'Segovia', Beja: 'Pax Julia', Santarém: 'Scallabis', Mahón: 'Mago', Ibiza: 'Ebusus', Gibraltar: 'Calpe',
+  // North Africa
+  Tunis: 'Tunes', Algiers: 'Icosium', Tangier: 'Tingis', Ceuta: 'Septem', Oran: 'Portus Magnus', Bougie: 'Saldae',
+  Constantine: 'Cirta', Bône: 'Hippo Regius', Bizerte: 'Hippo Diarrhytus', Sousse: 'Hadrumetum', Tlemcen: 'Pomaria',
+  Tétouan: 'Tamuda', Melilla: 'Rusadir', Sétif: 'Sitifis', 'Le Kef': 'Sicca Veneria',
+};
+
+/** Ancient places with no town of the gazetteer nearby. */
+const ANCIENT_SITES: ReadonlyArray<readonly [string, number, number]> = [
+  ['Alesia', 4.5, 47.54], ['Bibracte', 4.03, 46.92], ['Gergovia', 3.12, 45.71], ['Vienna Allobrogum', 4.87, 45.53],
+  ['Arelate', 4.63, 43.68], ['Nemausus', 4.36, 43.84], ['Aquae Sextiae', 5.45, 43.53], ['Lugdunum Convenarum', 0.56, 43.03],
+  ['Atuatuca', 5.46, 50.78], ['Noviomagus', 5.86, 51.84], ['Turnacum', 3.39, 50.6], ['Bagacum', 3.79, 50.3],
+  ['Lugdunum Batavorum', 4.49, 52.16], ['Aliso', 7.18, 51.74], ['Arae Flaviae', 8.62, 48.17], ['Sumelocenna', 8.93, 48.48],
+  ['Cambodunum', 10.31, 47.73], ['Brigantium Raetiae', 9.75, 47.5], ['Lauriacum', 14.47, 48.22], ['Ovilava', 14.03, 48.16],
+  ['Carnuntum', 16.86, 48.11], ['Savaria', 16.62, 47.23], ['Scarbantia', 16.59, 47.68], ['Poetovio', 15.87, 46.42],
+  ['Celeia', 15.26, 46.23], ['Sirmium', 19.61, 44.97], ['Brigetio', 18.15, 47.76], ['Emporion', 3.12, 42.13],
+  ['Italica', -6.04, 37.44], ['Numantia', -2.44, 41.81], ['Asturica', -6.06, 42.46], ['Clunia', -3.37, 41.79],
+  ['Caesaraugusta', -0.88, 41.63], ['Utica', 10.06, 37.06], ['Iol', 2.19, 36.61], ['Thugga', 9.22, 36.42],
+  ['Zama', 9.45, 36.3], ['Dún Ailinne', -6.76, 53.05], ['Cruachan', -8.3, 53.8], ['Dunadd', -5.48, 56.08],
+  ['Burghead', -3.49, 57.7], ['Camulodunum', 0.9, 51.89], ['Calleva', -1.09, 51.36], ['Corinium', -1.97, 51.72],
+  ['Venta Belgarum', -1.31, 51.06], ['Durnovaria', -2.44, 50.71], ['Gudme', 10.7, 55.15], ['Uppåkra', 13.17, 55.67],
+  ['Helgö', 17.38, 59.33], ['Himlingøje', 12.07, 55.38], ['Ostia', 12.29, 41.76], ['Capua', 14.25, 41.08],
+  ['Paestum', 15.0, 40.42], ['Veii', 12.39, 42.02], ['Selinus', 12.82, 37.58], ['Segesta', 12.84, 37.94],
+];
+
+/** Town names for a classical game, at the places of the gazetteer. */
+export const ANCIENT_GAZETTEER: ReadonlyArray<readonly [string, number, number]> = [
+  ...GAZETTEER.filter(([name]) => ANCIENT_NAMES[name]).map(([name, lon, lat]) => [ANCIENT_NAMES[name], lon, lat] as const),
+  ...ANCIENT_SITES,
+];

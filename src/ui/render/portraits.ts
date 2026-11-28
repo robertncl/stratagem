@@ -3,7 +3,7 @@
 // Every portrait shares one face builder; each leader adds the hair,
 // headwear, dress and regalia they are known for.
 
-import { MAJOR_NATIONS } from '../../core/data/nations';
+import { majorDef } from '../../core/data/nations';
 
 /** Portraits are drawn in a 120 × 150 box. */
 const W = 120;
@@ -316,12 +316,176 @@ const LEADERS: Record<string, (id: string) => Figure> = {
   }),
 };
 
+// ------------------------------------------------------------- antiquity
+
+/** A wreath of leaves over the brow, from ear to ear. */
+function wreath(fill: string, stroke: string, y = 50): string {
+  const leaves: string[] = [];
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 9; i++) {
+      const t = i / 8;
+      const x = 60 + side * (4 + t * 15);
+      const yy = y - 6 + t * t * 14;
+      const a = side * (20 + t * 50);
+      leaves.push(`<ellipse cx="${x.toFixed(1)}" cy="${yy.toFixed(1)}" rx="3.6" ry="1.5" fill="${fill}" stroke="${stroke}" stroke-width=".4" transform="rotate(${a.toFixed(0)} ${x.toFixed(1)} ${yy.toFixed(1)})"/>`);
+    }
+  }
+  return leaves.join('');
+}
+
+/** The white ribbon of a Hellenistic king, tied at the back with its ends hanging. */
+function diadem(y = 48): string {
+  return `<path d="M43 ${y + 3}Q60 ${y - 4} 77 ${y + 3}L77 ${y + 6}Q60 ${y - 1} 43 ${y + 6}Z" fill="#f4efe2" stroke="#bdb6a6" stroke-width=".5"/>
+    <path d="M77 ${y + 5}C83 ${y + 10} 84 ${y + 22} 82 ${y + 34}L79.6 ${y + 33}C81 ${y + 22} 80 ${y + 12} 76 ${y + 8}Z" fill="#f4efe2" stroke="#bdb6a6" stroke-width=".5"/>`;
+}
+
+/** A twisted gold neck ring with knobbed ends, worn open at the throat. */
+function torc(y = 101): string {
+  return `<path d="M44 ${y - 6}C46 ${y + 6} 54 ${y + 10} 60 ${y + 10}C66 ${y + 10} 74 ${y + 6} 76 ${y - 6}" fill="none" stroke="#7a5a18" stroke-width="4.6" stroke-linecap="round"/>
+    <path d="M44 ${y - 6}C46 ${y + 6} 54 ${y + 10} 60 ${y + 10}C66 ${y + 10} 74 ${y + 6} 76 ${y - 6}" fill="none" stroke="#e3b94c" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="1.6 1.2"/>
+    <circle cx="44" cy="${y - 7}" r="2.6" fill="#e3b94c" stroke="#7a5a18" stroke-width=".6"/><circle cx="76" cy="${y - 7}" r="2.6" fill="#e3b94c" stroke="#7a5a18" stroke-width=".6"/>`;
+}
+
+/** Shoulders and chest in a woollen check, for Celtic cloaks. */
+function plaidBody(id: string, base: string, line: string): string {
+  return `<defs><pattern id="${id}-plaid" width="10" height="10" patternUnits="userSpaceOnUse">
+      <rect width="10" height="10" fill="${base}"/><path d="M0 2.5H10M0 7.5H10" stroke="${line}" stroke-width="1.6" opacity=".55"/>
+      <path d="M2.5 0V10M7.5 0V10" stroke="${line}" stroke-width="1.2" opacity=".45"/></pattern></defs>
+    ${body(base, `<path d="M6 150C8 124 26 108 60 105C94 108 112 124 114 150Z" fill="url(#${id}-plaid)" stroke="${tone(base, 0.6)}" stroke-width=".8"/>`)}`;
+}
+
+/** A round gold brooch pinning a cloak at the shoulder. */
+function fibula(x: number, y: number): string {
+  return `<circle cx="${x}" cy="${y}" r="3.6" fill="#e3b94c" stroke="#7a5a18" stroke-width=".6"/><circle cx="${x}" cy="${y}" r="1.4" fill="#b8222c"/>`;
+}
+
+Object.assign(LEADERS, {
+  // Julius Caesar: the laurel wreath over thinning hair, a toga with the senator's purple stripe
+  rome: (): Figure => ({
+    face: { skin: '#e2bd9a', lips: '#a85c50', iris: '#4a3a2a', brows: '#5a4632', jaw: 'long', aged: true },
+    garment: body('#efe8d8', `<path d="M24 150C30 130 46 116 68 108L76 112C56 122 44 134 40 150Z" fill="#e2d9c4" stroke="#bdb39c" stroke-width=".6"/>
+      <path d="M33 150C38 134 52 120 70 112L73 114C56 123 44 136 39 150Z" fill="#6b1f5e"/>
+      <path d="M78 116C86 124 92 136 94 150M84 116C92 126 98 138 100 150M52 124Q60 132 66 150" fill="none" stroke="#cfc6b0" stroke-width="1.2"/>`) + neck('#e2bd9a'),
+    fringe: `<path d="M44.6 60C44 51 49 46.4 56 46C54 49 53.4 51 54 52.6C57 50 63 49.6 66 50.6C70 50 73.6 53 75.4 58C75 50 70 45 60 45C52 45 46 50 44.6 60Z" fill="#5a4632"/>
+      <path d="M50 48.4L51.6 52M55 47L56 51M60 46.6L60.6 50.6M65 47L64.6 51M70 48.6L68.6 52" stroke="#3e3022" stroke-width=".7"/>`,
+    headwear: wreath('#5f8a3a', '#34501e'),
+  }),
+
+  // Hannibal Barca: black curls and beard, a purple cloak over a bronze cuirass
+  carthage: (): Figure => {
+    const hair = '#1e1612';
+    return {
+      face: { skin: '#c89a74', lips: '#8e4e40', iris: '#2a1e16', brows: hair, jaw: 'square' },
+      back: `<ellipse cx="60" cy="54" rx="21" ry="14" fill="${hair}"/>${curls([[40, 58], [41, 50], [45, 43], [52, 39], [60, 38], [68, 39], [75, 43], [79, 50], [80, 58]], 4.4, hair)}`,
+      garment: body('#5a2a6a', `<path d="M42 112Q60 105 78 112L80 150L40 150Z" fill="#b08a3c" stroke="#6a4e1a" stroke-width=".7"/>
+        <path d="M50 120Q55 126 60 124Q65 126 70 120M52 134Q60 140 68 134M60 112L60 150" fill="none" stroke="#7a5e24" stroke-width="1"/>`) + neck('#c89a74'),
+      beard: `${curls([[46, 80], [48, 86], [52, 91], [57, 94], [63, 94], [68, 91], [72, 86], [74, 80]], 3.6, hair)}
+        <path d="M54.4 80.6Q57 78.6 60 79.6Q63 78.6 65.6 80.6Q63 81.6 60 81Q57 81.6 54.4 80.6Z" fill="${hair}"/>`,
+      fringe: curls([[47, 48], [52, 45], [57, 43.6], [63, 43.6], [68, 45], [73, 48]], 3.6, hair),
+      regalia: fibula(78, 112),
+    };
+  },
+
+  // Hieron II: clean-shaven under a king's diadem, a white chiton and a blue himation
+  syracuse: (): Figure => {
+    const hair = '#6a4a2c';
+    return {
+      face: { skin: '#e6c4a4', lips: '#a8584c', iris: '#4a3a2a', brows: hair, aged: true },
+      back: `<ellipse cx="60" cy="53" rx="20" ry="13" fill="${hair}"/>${curls([[41, 56], [42, 49], [47, 43], [54, 40], [61, 39.4], [68, 40], [74, 43], [78, 49], [79, 56]], 4, hair)}`,
+      garment: body('#ece6d6', `<path d="M14 150C18 128 34 114 52 110L58 116C42 124 30 136 28 150Z" fill="#2456c9" stroke="#183a86" stroke-width=".6"/>
+        <path d="M58 116L96 150L76 150L52 118Z" fill="#2a5fd0" stroke="#183a86" stroke-width=".6"/>
+        <path d="M66 124Q74 132 80 150M70 120Q80 128 88 146" fill="none" stroke="#183a86" stroke-width="1" opacity=".6"/>`) + neck('#e6c4a4'),
+      fringe: curls([[48, 49], [53, 46], [58, 45], [63, 45], [68, 46], [72.6, 49]], 3.2, hair),
+      headwear: diadem(),
+    };
+  },
+
+  // Vercingetorix: long hair and the great drooping moustache, a gold torc, a checked cloak
+  arverni: (id: string): Figure => {
+    const hair = '#9a6a34';
+    return {
+      face: { skin: '#ecd0b6', lips: '#a85a4c', iris: '#4a6a5a', brows: '#7a4e22', jaw: 'square', noEars: true },
+      back: `<path d="M38 64C36 44 46 37 60 37C74 37 84 44 82 64C85 80 86 96 82 108L72 104L72 70L48 70L48 104L38 108C34 96 35 80 38 64Z" fill="${hair}"/>
+        <path d="M42 70C41 84 40 96 40 106M78 70C79 84 80 96 80 106M46 74C46 88 45 98 44 104M74 74C74 88 75 98 76 104" fill="none" stroke="${tone(hair, 0.7)}" stroke-width="1"/>`,
+      garment: plaidBody(id, '#3f6a3a', '#c8a050') + neck('#ecd0b6'),
+      beard: `<path d="M53 80Q56.6 78 60 79.2Q63.4 78 67 80Q70 84 70.6 92Q68 90 66.6 84.6Q63 82.4 60 82.6Q57 82.4 53.4 84.6Q52 90 49.4 92Q50 84 53 80Z" fill="${tone(hair, 0.9)}"/>`,
+      fringe: `<path d="M43 62C43 47 51 42 60 42C69 42 77 47 77 62C74 53 68 49 61 49.4L60 47L58 49.4C52 49 46 53 43 62Z" fill="${hair}"/>`,
+      regalia: torc() + fibula(80, 114),
+    };
+  },
+
+  // Boudica: a mane of red hair, a gold torc, a checked cloak pinned at the shoulder
+  iceni: (id: string): Figure => {
+    const hair = '#b8501f';
+    return {
+      face: { skin: '#f2d8c4', lips: '#b24f48', iris: '#4a6a8a', brows: '#a8502a', noEars: true },
+      back: `<path d="M34 66C30 42 44 33 60 33C76 33 90 42 86 66C90 86 92 104 88 120L76 116L74 72L46 72L44 116L32 120C28 104 30 86 34 66Z" fill="${hair}"/>
+        ${curls([[34, 80], [33, 92], [35, 104], [86, 80], [87, 92], [85, 104], [38, 52], [82, 52]], 4.6, hair)}`,
+      garment: plaidBody(id, '#6a2a2a', '#d0b070') + neck('#f2d8c4', true),
+      fringe: `<path d="M42 64C41 47 50 41 60 41C70 41 79 47 78 64C75 54 68 49.6 60 50C52 49.6 45 54 42 64Z" fill="${hair}"/>
+        ${curls([[46, 47], [53, 43.4], [60, 42.4], [67, 43.4], [74, 47]], 3.4, hair)}`,
+      regalia: torc(100) + fibula(40, 114),
+    };
+  },
+
+  // Maroboduus: fair hair tied in the Suebian knot over the temple, a beard, a fur-trimmed cloak
+  marcomanni: (): Figure => {
+    const hair = '#c8a060';
+    const fur: [number, number][] = [];
+    for (let i = 0; i < 10; i++) fur.push([20 + i * 9, 112 + Math.abs(4.5 - i) * 2.4]);
+    return {
+      face: { skin: '#ecd2bc', lips: '#a8584c', iris: '#5a7a9a', brows: '#a8803e', jaw: 'square' },
+      back: `<ellipse cx="60" cy="53" rx="21" ry="13" fill="${hair}"/>`,
+      garment: body('#6a4a2e') + neck('#ecd2bc') + curls(fur, 4.6, '#9a8a74'),
+      beard: `<path d="M45 72C45 86 51 97 60 98C69 97 75 86 75 72C73 81 69 87 65 88L63.4 85Q60 84 56.6 85L55 88C51 87 47 81 45 72Z" fill="${tone(hair, 0.88)}"/>
+        <path d="M54.4 80.6Q57 78.8 60 79.6Q63 78.8 65.6 80.6Q63 81.6 60 81Q57 81.6 54.4 80.6Z" fill="${tone(hair, 0.8)}"/>`,
+      fringe: `<path d="M44 60C44 50 50 45 60 45C70 45 76 50 76 60C72 53 66 50.4 60 50.4C54 50.4 48 53 44 60Z" fill="${hair}"/>
+        <path d="M48 50Q60 44 74 52" fill="none" stroke="${tone(hair, 0.75)}" stroke-width=".8"/>`,
+      headwear: `<path d="M70 46C74 44 79 46 80 51" fill="none" stroke="${tone(hair, 0.8)}" stroke-width="2"/>
+        <ellipse cx="80" cy="54" rx="5.4" ry="4.4" fill="${hair}" stroke="${tone(hair, 0.65)}" stroke-width=".7"/>
+        <path d="M76.4 52.6Q80 50.6 83.4 53M76.4 55.6Q80 57.6 83.4 55" fill="none" stroke="${tone(hair, 0.65)}" stroke-width=".7"/>`,
+    };
+  },
+
+  // Masinissa: an old king's grey-black curls and beard under the diadem, a red cloak
+  numidia: (): Figure => {
+    const hair = '#2e2824';
+    return {
+      face: { skin: '#9a6a48', lips: '#6a3a2c', iris: '#1e140e', brows: hair, jaw: 'long', aged: true },
+      back: `<ellipse cx="60" cy="53" rx="21" ry="14" fill="${hair}"/>${curls([[40, 57], [41, 49], [46, 42], [53, 38.6], [60, 38], [67, 38.6], [74, 42], [79, 49], [80, 57]], 4.2, hair)}`,
+      garment: body('#b08440', `<path d="M14 150C16 128 30 114 50 108L56 114C40 122 30 136 28 150ZM106 150C104 128 90 114 70 108L64 114C80 122 90 136 92 150Z" fill="#9a2a22" stroke="#5a1410" stroke-width=".6"/>`) + neck('#9a6a48'),
+      beard: `${curls([[46, 82], [48.6, 88], [53, 93], [58, 95.4], [63, 95.4], [68, 93], [72, 88], [74, 82]], 3.6, tone(hair, 1.3))}
+        <path d="M54.4 80.4Q57 78.6 60 79.4Q63 78.6 65.6 80.4Q63 81.6 60 81Q57 81.6 54.4 80.4Z" fill="${tone(hair, 1.2)}"/>`,
+      fringe: curls([[47, 48], [52, 45], [57, 43.6], [63, 43.6], [68, 45], [73, 48]], 3.4, hair),
+      headwear: diadem(47),
+      regalia: fibula(52, 110) + fibula(68, 110),
+    };
+  },
+
+  // Teuta: dark braided hair under a gold stephane, gold earrings, a dress pinned with fibulae
+  illyria: (): Figure => {
+    const hair = '#2e1e14';
+    return {
+      face: { skin: '#eacbb0', lips: '#b0504a', iris: '#3a2a20', brows: hair, noEars: true },
+      back: `<path d="M38 66C36 46 46 38 60 38C74 38 84 46 82 66C84 80 84 92 82 100L38 100C36 92 36 80 38 66Z" fill="${hair}"/>
+        ${curls([[80, 92], [81, 100], [80, 108], [78, 116]], 3.2, tone(hair, 1.15))}`,
+      garment: body('#1f5f6a', `<path d="M44 108Q60 118 76 108" fill="none" stroke="#e3b94c" stroke-width="1.4"/>`) + neck('#eacbb0', true),
+      fringe: `<path d="M43 64C43 49 51 43 60 43C69 43 77 49 77 64C75 56 70 51.4 60 51.4C50 51.4 45 56 43 64Z" fill="${hair}"/>
+        <path d="M60 43.4L60 51" stroke="${tone(hair, 1.4)}" stroke-width=".7"/>`,
+      headwear: `<path d="M43 50Q60 32 77 50Q60 41 43 50Z" fill="#e3b94c" stroke="#7a5a18" stroke-width=".7"/>
+        ${gem(60, 42.4, '#b8222c', 1.6)}${gem(52, 45.6, '#1e5fa8', 1)}${gem(68, 45.6, '#1e5fa8', 1)}`,
+      regalia: `<circle cx="44" cy="76" r="2" fill="#e3b94c" stroke="#7a5a18" stroke-width=".5"/><circle cx="76" cy="76" r="2" fill="#e3b94c" stroke="#7a5a18" stroke-width=".5"/>
+        ${pearls(46, 100, 60, 110, 74, 100, 9, 1.2)}${fibula(42, 112)}${fibula(78, 112)}`,
+    };
+  },
+});
+
 /**
  * SVG markup for the leader of `nation`, `width` pixels wide (150:120 tall).
  * Each call has its own ids, so a portrait can appear more than once on a page.
  */
 export function leaderPortrait(nation: string, width = 120): string {
-  const n = MAJOR_NATIONS.find((x) => x.id === nation);
+  const n = majorDef(nation);
   const make = LEADERS[nation];
   if (!n || !make) return '';
   const id = `${PREFIX}-${++uid}`;

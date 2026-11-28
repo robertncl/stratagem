@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { MAJOR_NATIONS } from '../src/core/data/nations';
+import { ALL_MAJORS, MAJOR_NATIONS } from '../src/core/data/nations';
 import { createGame } from '../src/core/setup';
 import { leaderPortrait } from '../src/ui/render/portraits';
 
 describe('leaders', () => {
-  it('every great power has a leader with a portrait', () => {
-    for (const n of MAJOR_NATIONS) {
+  it('every great power of either era has a leader with a portrait', () => {
+    for (const n of ALL_MAJORS) {
       expect(n.leader.name).toBeTruthy();
       expect(n.leader.title).toBeTruthy();
-      expect(n.leader.years).toMatch(/\d{4}–\d{4}/);
+      if (MAJOR_NATIONS.includes(n)) expect(n.leader.years).toMatch(/\d{4}–\d{4}/);
+      else expect(n.leader.years).toMatch(/\d/);
       const svg = leaderPortrait(n.id, 60);
       expect(svg).toContain('<svg');
       expect(svg).toContain(`Portrait of ${n.leader.name}`);

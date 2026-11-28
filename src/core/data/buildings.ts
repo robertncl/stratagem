@@ -39,16 +39,20 @@ export interface BuildingDef {
   spaceship?: boolean;
   effects: BuildingEffects;
   description: string;
+  /** exists only in games that start in the classical era (see era.ts) */
+  classical?: boolean;
 }
 
 const list: BuildingDef[] = [
   { id: 'granary', name: 'Granary', cost: 40, upkeep: 1, tech: 'pottery', effects: { food: 2 }, description: '+2 food' },
   { id: 'walls', name: 'Walls', cost: 45, upkeep: 1, tech: 'masonry', effects: { defense: 0.6 }, description: '+60% defence for units in the city' },
   { id: 'barracks', name: 'Barracks', cost: 40, upkeep: 1, tech: 'bronzeWorking', effects: { veteran: true }, description: 'New units start as veterans (+25% strength)' },
+  { id: 'shrine', name: 'Shrine', cost: 30, upkeep: 0, tech: 'mysticism', classical: true, effects: { culture: 1, faith: 1 }, description: '+1 culture, +1 faith pressure' },
   { id: 'harbor', name: 'Harbor', cost: 55, upkeep: 1, tech: 'sailing', coastal: true, effects: { waterFood: 1, gold: 1 }, description: '+1 food on worked water tiles, +1 gold' },
   { id: 'library', name: 'Library', cost: 60, upkeep: 1, tech: 'writing', effects: { sci: 2, sciPct: 0.3 }, description: '+2 science, +30% science' },
   { id: 'market', name: 'Market', cost: 60, upkeep: 0, tech: 'currency', effects: { gold: 1, goldPct: 0.5 }, description: '+1 gold, +50% gold' },
   { id: 'aqueduct', name: 'Aqueduct', cost: 70, upkeep: 1, tech: 'mathematics', effects: { food: 2 }, description: '+2 food' },
+  { id: 'amphitheatre', name: 'Amphitheatre', cost: 70, upkeep: 1, tech: 'construction', classical: true, effects: { culture: 4 }, description: '+4 culture (borders grow faster)' },
   { id: 'temple', name: 'Temple', cost: 50, upkeep: 1, tech: 'theology', effects: { culture: 3, faith: 2 }, description: '+3 culture (borders grow faster), +2 faith pressure' },
   { id: 'workshop', name: 'Workshop', cost: 80, upkeep: 1, tech: 'machinery', effects: { prod: 2, prodPct: 0.25 }, description: '+2 production, +25% production' },
   { id: 'castle', name: 'Castle', cost: 90, upkeep: 2, tech: 'engineering', requires: 'walls', effects: { defense: 0.6, culture: 1 }, description: 'Another +60% defence' },
@@ -70,7 +74,13 @@ const list: BuildingDef[] = [
   { id: 'nuclearPlant', name: 'Nuclear Plant', cost: 340, upkeep: 3, tech: 'nuclearFission', requires: 'factory', effects: { prod: 5, prodPct: 0.25 }, description: '+5 production, +25% production' },
   { id: 'missileShield', name: 'Missile Shield', cost: 360, upkeep: 4, tech: 'satellites', effects: {}, description: 'Shoots down 3 in 4 nuclear strikes aimed within 3 tiles of the city' },
   { id: 'spaceport', name: 'Spaceport', cost: 300, upkeep: 4, tech: 'spaceFlight', requires: 'factory', effects: { prod: 2 }, description: 'Builds the parts of the colony ship. +2 production' },
-  // Wonders: one per world.
+  // Wonders: one per world. The wonders of antiquity are built only in classical games.
+  { id: 'stonehenge', name: 'Stonehenge', cost: 110, upkeep: 0, tech: 'mysticism', wonder: true, classical: true, effects: { culture: 3, faith: 2 }, description: '+3 culture, +2 faith pressure' },
+  { id: 'towerOfHercules', name: 'Tower of Hercules', cost: 150, upkeep: 0, tech: 'sailing', wonder: true, coastal: true, classical: true, effects: { gold: 3, waterFood: 1 }, description: '+3 gold, +1 food on worked water tiles' },
+  { id: 'pontDuGard', name: 'Pont du Gard', cost: 180, upkeep: 0, tech: 'mathematics', wonder: true, classical: true, effects: { food: 3, prod: 1 }, description: '+3 food, +1 production' },
+  { id: 'pantheon', name: 'Pantheon', cost: 200, upkeep: 0, tech: 'philosophy', wonder: true, classical: true, effects: { culture: 5, sci: 2, faith: 2 }, description: '+5 culture, +2 science, +2 faith pressure' },
+  { id: 'colosseum', name: 'Colosseum', cost: 220, upkeep: 0, tech: 'construction', wonder: true, classical: true, effects: { culture: 6, gold: 3 }, description: '+6 culture, +3 gold' },
+  { id: 'hadriansWall', name: "Hadrian's Wall", cost: 200, upkeep: 0, tech: 'discipline', wonder: true, classical: true, effects: { defense: 1, culture: 2 }, description: '+100% city defence, +2 culture' },
   { id: 'cluny', name: 'Cluny Abbey', cost: 160, upkeep: 0, tech: 'writing', wonder: true, effects: { sci: 4, culture: 4, faith: 2 }, description: '+4 science, +4 culture, +2 faith pressure' },
   { id: 'alhambra', name: 'Alhambra', cost: 200, upkeep: 0, tech: 'feudalism', wonder: true, effects: { culture: 5, defense: 1 }, description: '+5 culture, +100% city defence' },
   { id: 'notreDame', name: 'Notre-Dame', cost: 260, upkeep: 0, tech: 'theology', wonder: true, effects: { culture: 8, food: 2, faith: 3 }, description: '+8 culture, +2 food, +3 faith pressure' },

@@ -1,21 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/core/setup';
-import { TECHS, TECH_LIST } from '../src/core/data/techs';
+import { prereqsIn, TECHS, TECH_LIST } from '../src/core/data/techs';
+import { inEra, StartEra } from '../src/core/era';
 import { UNIT_LIST } from '../src/core/data/units';
 import { BUILDING_LIST } from '../src/core/data/buildings';
 
 describe('tech tree', () => {
-  it('is well formed: prerequisites exist, come from the same or an earlier era, and nothing is a dead end', () => {
-    for (const t of TECH_LIST) {
-      for (const r of t.prereqs) {
-        expect(TECHS[r], `${t.id} needs ${r}`).toBeTruthy();
+  it.each(['medieval', 'classical'] as StartEra[])('is well formed in a %s game: prerequisites exist there, come from the same or an earlier era, and nothing is a dead end', (era) => {
+    const here = TECH_LIST.filter((t) => inEra(t, era));
+    const ids = new Set(here.map((t) => t.id));
+    for (const t of here) {
+      for (const r of prereqsIn(t, era)) {
+        expect(ids.has(r), `${t.id} needs ${r}`).toBe(true);
         expect(TECHS[r].era).toBeLessThanOrEqual(t.era);
       }
     }
-    const last = Math.max(...TECH_LIST.map((t) => t.era));
-    for (const t of TECH_LIST) {
+    const last = Math.max(...here.map((t) => t.era));
+    for (const t of here) {
       if (t.era === last) continue;
-      const leads = TECH_LIST.some((x) => x.prereqs.includes(t.id));
+      const leads = here.some((x) => prereqsIn(x, era).includes(t.id));
       expect(leads, `${t.id} leads nowhere`).toBe(true);
     }
   });

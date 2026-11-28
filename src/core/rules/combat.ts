@@ -2,14 +2,14 @@
 // retaliation. Units have 100 HP.
 
 import { BUILDINGS } from '../data/buildings';
-import { MAJOR_NATIONS } from '../data/nations';
+import { ALL_MAJORS } from '../data/nations';
 import { TERRAIN } from '../data/terrain';
 import { UNITS, isMilitary } from '../data/units';
 import type { Game } from '../game';
 import type { Unit } from '../types';
 import { isWaterTile } from './movement';
 
-const nationTraits = new Map(MAJOR_NATIONS.map((n) => [n.id, n.traits]));
+const nationTraits = new Map(ALL_MAJORS.map((n) => [n.id, n.traits]));
 
 function hpFactor(u: Unit): number {
   return 0.5 + (0.5 * u.hp) / 100;

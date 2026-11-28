@@ -25,6 +25,7 @@ import {
 
 const TABLES: Record<string, () => TableSpec> = {
   realms: () => realmsTable((n) => leaderPortrait(n, 52)),
+  realmsClassical: () => realmsTable((n) => leaderPortrait(n, 52), 'classical'),
   terrain: terrainTable,
   resources: resourcesTable,
   growth: growthTable,
@@ -45,6 +46,7 @@ for (const el of document.querySelectorAll<HTMLElement>('[data-const]')) {
 }
 document.getElementById('tech-tree')!.innerHTML = techTree();
 document.getElementById('minors')!.innerHTML = minorsList();
+document.getElementById('minors-classical')!.innerHTML = minorsList('classical');
 for (const el of document.querySelectorAll<HTMLElement>('[data-faith]')) el.innerHTML = faithIcon(el.dataset.faith as ReligionId, 16);
 
 // ------------------------------------------------------------- sorting

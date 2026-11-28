@@ -2,11 +2,12 @@
 // actions players (human or AI) can take.
 
 import { BUILDINGS } from './data/buildings';
-import { MAJOR_NATIONS } from './data/nations';
-import { TECHS, TECH_LIST } from './data/techs';
+import { majorDef } from './data/nations';
+import { inEra, StartEra, yearOf } from './era';
+import { prereqsIn, TECHS, TECH_LIST } from './data/techs';
 import { TERRAIN } from './data/terrain';
 import { UNITS, isMilitary, isRanged } from './data/units';
-import { GAZETTEER } from './map/geography';
+import { ANCIENT_GAZETTEER, GAZETTEER } from './map/geography';
 import { lonLatToKm } from './map/mapgen';
 import { distance, hexCenter, neighbors, tilesInRadius } from './hex';
 import { Rng } from './rng';
@@ -33,7 +34,7 @@ import type { BuildItem, City, CityFocus, GameState, LogEntry, LogKind, Player, 
 
 export type AIHook = (g: Game, pid: number) => void;
 
-export const YEARS_PER_TURN = 2;
+export { YEARS_PER_TURN } from './era';
 export const PEACE_TREATY_TURNS = 10;
 const LOG_LIMIT = 400;
 
@@ -64,7 +65,7 @@ export class Game {
     this.rebuildCaches();
     if (!state.religions) migrateReligion(this);
     // saves from before the Space Age ended in 1800; they now run on to 2050
-    if (state.maxTurns === 200) state.maxTurns = 325;
+    if (state.maxTurns === 200 && this.startEra === 'medieval') state.maxTurns = 325;
     this.refreshVisibility();
   }
 
@@ -138,8 +139,18 @@ export class Game {
     return p ? p.id : -1;
   }
 
+  /** The year at the start of `turn` (negative years are BC); see era.ts for the calendars. */
   year(turn = this.s.turn): number {
-    return this.s.startYear + (turn - 1) * YEARS_PER_TURN;
+    return yearOf(this.startEra, this.s.startYear, turn);
+  }
+
+  get startEra(): StartEra {
+    return this.s.startEra ?? 'medieval';
+  }
+
+  /** Does this tech, unit, building or faith exist in this game? (Some exist only in classical games.) */
+  inGame(def: { classical?: boolean }): boolean {
+    return inEra(def, this.startEra);
   }
 
   capitalOf(pid: number): City | undefined {
@@ -442,23 +453,30 @@ export class Game {
     return city;
   }
 
-  /** Name a new city after the nearest real town that isn't taken. */
+  /**
+   * Name a new city after the nearest real town that isn't taken: in a
+   * classical game by its ancient name if it had one, else its modern name.
+   */
   cityNameFor(owner: number, tile: number): string {
     const used = new Set(this.s.cities.map((c) => c.name));
     const [cx, cy] = hexCenter(tile % this.map.width, Math.floor(tile / this.map.width), this.map.hexKm);
-    let best: string | null = null;
-    let bestD = this.map.hexKm * 3.2;
-    for (const [name, lon, lat] of GAZETTEER) {
-      if (used.has(name)) continue;
-      const [x, y] = lonLatToKm(lon, lat);
-      const d = Math.hypot(x - cx, y - cy);
-      if (d < bestD) {
-        bestD = d;
-        best = name;
+    const nearest = (places: ReadonlyArray<readonly [string, number, number]>): string | null => {
+      let best: string | null = null;
+      let bestD = this.map.hexKm * 3.2;
+      for (const [name, lon, lat] of places) {
+        if (used.has(name)) continue;
+        const [x, y] = lonLatToKm(lon, lat);
+        const d = Math.hypot(x - cx, y - cy);
+        if (d < bestD) {
+          bestD = d;
+          best = name;
+        }
       }
-    }
+      return best;
+    };
+    const best = (this.startEra === 'classical' ? nearest(ANCIENT_GAZETTEER) : null) ?? nearest(GAZETTEER);
     if (best) return best;
-    const nation = MAJOR_NATIONS.find((n) => n.id === this.player(owner).nation);
+    const nation = majorDef(this.player(owner).nation);
     for (const n of nation?.cityNames ?? []) if (!used.has(n)) return n;
     let k = 1;
     while (used.has(`${this.player(owner).adjective} Outpost ${k}`)) k++;
@@ -550,7 +568,12 @@ export class Game {
 
   availableTechs(pid: number): string[] {
     const p = this.player(pid);
-    return TECH_LIST.filter((t) => !p.techs.includes(t.id) && t.prereqs.every((r) => p.techs.includes(r))).map((t) => t.id);
+    return TECH_LIST.filter((t) => this.inGame(t) && !p.techs.includes(t.id) && this.prereqsOf(t.id).every((r) => p.techs.includes(r))).map((t) => t.id);
+  }
+
+  /** A tech's prerequisites in this game (classical games add some). */
+  prereqsOf(tech: string): string[] {
+    return prereqsIn(TECHS[tech], this.startEra);
   }
 
   /** Research cost grows 4% per city beyond the fourth, so sprawling empires pay for it. */
@@ -573,7 +596,7 @@ export class Game {
     const visit = (id: string) => {
       if (seen.has(id) || known.includes(id)) return;
       seen.add(id);
-      for (const r of TECHS[id].prereqs) visit(r);
+      for (const r of this.prereqsOf(id)) visit(r);
       out.push(id);
     };
     visit(goal);

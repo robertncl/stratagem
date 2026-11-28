@@ -218,3 +218,6 @@ th[aria-sort='descending'] .sort-ico path { d: path('M5 11 1 7h8z'); }
   .defs { grid-template-columns: 1fr; gap: 2px; }
   .defs dd { margin-bottom: 8px; }
 }
+
+/* things that exist only in classical games */
+.tag { display: inline-block; margin-left: 4px; padding: 0 5px; border: 1px solid var(--line); border-radius: 3px; font: 600 10.5px var(--sans); letter-spacing: 0.04em; text-transform: uppercase; color: var(--gold); vertical-align: 1px; }
