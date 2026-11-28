@@ -17,7 +17,7 @@ import { ResourceId, TERRAIN, TerrainId } from '../core/data/terrain';
 import { BUILDINGS } from '../core/data/buildings';
 import { UNITS } from '../core/data/units';
 import type { Game } from '../core/game';
-import { hexCenter, neighbor, pixelToTile, SQRT3 } from '../core/hex';
+import { hexCenter, neighbor, neighbors, pixelToTile, SQRT3 } from '../core/hex';
 import { fbm, hash2 } from '../core/rng';
 import type { PathStep } from '../core/rules/movement';
 import type { City, Unit } from '../core/types';
@@ -157,6 +157,12 @@ const BAKE_BUDGET_MS = 12;
 const CHUNK_PIXEL_BUDGET = 40e6;
 /** Time per frame that may be spent redrawing out-of-date chunks. */
 const FRAME_BUDGET_MS = 10;
+/**
+ * While the zoom keeps changing, cached chunks and sprites are scaled rather
+ * than redrawn for every in-between zoom; detail is redrawn this long after
+ * the last zoom step.
+ */
+const ZOOM_SETTLE_MS = 150;
 
 interface Chunk {
   key: string;
@@ -186,6 +192,17 @@ export class Renderer {
   private chunks: Record<LayerKind, Map<string, Chunk>> = { terrain: new Map(), politics: new Map() };
   private chunkPixels = 0;
   private politicsVersion = 0;
+  /**
+   * What the politics layer shows for each tile, as of the last invalidate():
+   * the owner, and 0 unexplored / 1 fogged / 2 in sight. invalidate() compares
+   * the game against this to redraw only the chunks around tiles that changed.
+   */
+  private shownOwner = new Int16Array(0);
+  private shownSight = new Uint8Array(0);
+  private shownHuman = -2;
+  /** the minimap's terrain and cities, redrawn only when the politics change */
+  private minimapBase: HTMLCanvasElement | null = null;
+  private minimapStale = true;
   /** bumped when the 3D models arrive, so terrain chunks redraw with them */
   private terrainVersion = 0;
   private frameNo = 0;
@@ -196,6 +213,8 @@ export class Renderer {
   /** the 3D model code, once it has loaded (null if WebGL is unavailable) */
   private models: Models | null = null;
   private bakeDeadline = 0;
+  private zoomedAt = -Infinity;
+  private settleTimer = 0;
   /** a sprite was drawn from a stand-in, or not at all, this frame */
   private spritesPending = false;
 
@@ -216,9 +235,62 @@ export class Renderer {
       .catch((e) => console.warn('3D models unavailable, using flat tokens', e));
   }
 
-  /** Game state changed: borders, fog and exploration must be redrawn. */
+  /**
+   * Game state may have changed: redraw borders, fog and exploration where
+   * they differ from what is shown. Calling it when nothing changed is cheap.
+   */
   invalidate() {
-    this.politicsVersion++;
+    const g = this.game;
+    const tiles = g.map.tiles;
+    const human = g.humanId;
+    const explored = human >= 0 ? g.player(human).explored : undefined;
+    const whole = human !== this.shownHuman || this.shownOwner.length !== tiles.length;
+    if (whole) {
+      this.shownHuman = human;
+      this.shownOwner = new Int16Array(tiles.length);
+      this.shownSight = new Uint8Array(tiles.length);
+    }
+    const changed: number[] = [];
+    for (let i = 0; i < tiles.length; i++) {
+      const owner = tiles[i].owner;
+      const sight = explored && explored[i] !== 1 ? 0 : human >= 0 && !g.visible[i] ? 1 : 2;
+      if (owner === this.shownOwner[i] && sight === this.shownSight[i] && !whole) continue;
+      this.shownOwner[i] = owner;
+      this.shownSight[i] = sight;
+      changed.push(i);
+    }
+    if (whole) this.politicsVersion++;
+    else if (changed.length) this.staleAround(changed);
+    if (whole || changed.length) this.minimapStale = true;
+  }
+
+  /** Mark the cached politics chunks that draw any of these tiles, or their neighbours, as out of date. */
+  private staleAround(changed: number[]) {
+    const map = this.game.map;
+    const cache = this.chunks.politics;
+    if (!cache.size) return;
+    // a tile's borders and fog edge depend on its neighbours, so they change too
+    const dirty = new Set<number>();
+    for (const t of changed) {
+      dirty.add(t);
+      for (const n of neighbors(map, t)) dirty.add(n);
+    }
+    // renderChunk draws the tiles whose centres lie within this margin of the chunk
+    const m = HEX * 1.2 + 1;
+    const levels = new Set([...cache.values()].map((c) => c.level));
+    for (const level of levels) {
+      const cw = level * W;
+      const ch = level * ROW;
+      for (const t of dirty) {
+        const [x, y] = this.centers[t];
+        for (let cy = Math.floor((y - m) / ch); cy <= Math.floor((y + m) / ch); cy++) {
+          for (let cx = Math.floor((x - m) / cw); cx <= Math.floor((x + m) / cw); cx++) {
+            const c = cache.get(`${level}:${cx}:${cy}`);
+            if (c) c.version = -1;
+          }
+        }
+      }
+    }
   }
 
   setGame(game: Game) {
@@ -229,7 +301,8 @@ export class Renderer {
     this.isWater = Uint8Array.from(map.tiles, (t) => (TERRAIN[t.t].water ? 1 : 0));
     for (const kind of ['terrain', 'politics'] as LayerKind[]) this.chunks[kind].clear();
     this.chunkPixels = 0;
-    this.politicsVersion++;
+    this.shownHuman = -2;
+    this.invalidate();
   }
 
   get worldWidth() {
@@ -355,6 +428,7 @@ export class Renderer {
     const [wx, wy] = this.screenToWorld(sx, sy);
     const minZoom = Math.max(0.25 / S, Math.min(this.width / this.worldWidth, this.height / this.worldHeight) * 0.9);
     this.camera.zoom = Math.max(minZoom, Math.min(MAX_ZOOM, this.camera.zoom * factor));
+    this.zoomedAt = performance.now();
     this.camera.x = wx - sx / this.camera.zoom;
     this.camera.y = wy - sy / this.camera.zoom;
     this.clampCamera();
@@ -416,7 +490,9 @@ export class Renderer {
     // cached layers, at a zoom bucket a little sharper than the screen needs
     const scale = 2 ** (Math.ceil(Math.log2(z * this.dpr) * 3 - 1e-6) / 3);
     const level = scale * S >= 1.5 ? 4 : scale * S >= 0.6 ? 8 : 16;
-    const deadline = performance.now() + FRAME_BUDGET_MS;
+    const zooming = performance.now() - this.zoomedAt < ZOOM_SETTLE_MS;
+    // while zooming, only chunks with nothing to stand in for them are drawn
+    const deadline = zooming ? 0 : performance.now() + FRAME_BUDGET_MS;
     let pending = this.drawLayer('terrain', level, scale, deadline);
     pending = this.drawLayer('politics', level, scale, deadline) || pending;
     this.evictChunks();
@@ -536,7 +612,7 @@ export class Renderer {
     // cities, units and yield pips are drawn in art units
     ctx.save();
     ctx.scale(S, S);
-    this.bakeDeadline = performance.now() + BAKE_BUDGET_MS;
+    this.bakeDeadline = zooming ? 0 : performance.now() + BAKE_BUDGET_MS;
     const cities = tiles.map((t) => g.cityAt(t)).filter((c): c is City => !!c && g.isExplored(c.tile));
     for (const city of cities) this.drawCity(city);
 
@@ -558,7 +634,19 @@ export class Renderer {
     }
 
     const animating = this.drawBlasts();
-    if (pending || this.spritesPending || animating) this.onNeedsRedraw?.();
+    const unfinished = pending || this.spritesPending;
+    if (animating || (unfinished && !zooming)) this.onNeedsRedraw?.();
+    else if (unfinished) this.redrawWhenSettled();
+  }
+
+  /** Ask for a frame once the zoom has stopped changing, to draw the detail skipped while zooming. */
+  private redrawWhenSettled() {
+    if (this.settleTimer) return;
+    const wait = this.zoomedAt + ZOOM_SETTLE_MS - performance.now();
+    this.settleTimer = window.setTimeout(() => {
+      this.settleTimer = 0;
+      this.onNeedsRedraw?.();
+    }, Math.max(0, wait) + 1);
   }
 
   // ======================================================== chunk caching
@@ -1990,19 +2078,45 @@ export class Renderer {
 
   /** Minimap: terrain tinted by owner, cities, and the viewport rectangle. */
   drawMinimap(canvas: HTMLCanvasElement) {
-    const g = this.game;
-    const map = g.map;
     const cssW = canvas.clientWidth || 210;
     const scale = cssW / this.worldWidth;
     const cssH = Math.round(this.worldHeight * scale);
     const dpr = this.dpr;
-    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
-      canvas.width = Math.round(cssW * dpr);
-      canvas.height = Math.round(cssH * dpr);
+    const pw = Math.round(cssW * dpr);
+    const ph = Math.round(cssH * dpr);
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
       canvas.style.height = `${cssH}px`;
     }
+    // the map itself only changes with the politics, so it is drawn once and kept
+    let base = this.minimapBase;
+    if (!base || base.width !== pw || base.height !== ph) {
+      base = this.minimapBase = document.createElement('canvas');
+      base.width = pw;
+      base.height = ph;
+      this.minimapStale = true;
+    }
+    if (this.minimapStale) {
+      this.minimapStale = false;
+      this.drawMinimapBase(base.getContext('2d')!, dpr * scale);
+    }
     const ctx = canvas.getContext('2d')!;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(base, 0, 0);
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+    const vw = this.width / this.camera.zoom;
+    const vh = this.height / this.camera.zoom;
+    ctx.strokeStyle = '#ffd86b';
+    ctx.lineWidth = 2 / scale;
+    ctx.strokeRect(this.camera.x, this.camera.y, vw, vh);
+    return scale;
+  }
+
+  private drawMinimapBase(ctx: CanvasRenderingContext2D, k: number) {
+    const g = this.game;
+    const map = g.map;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.fillStyle = '#0a0d12';
     ctx.fillRect(0, 0, this.worldWidth, this.worldHeight);
     for (let i = 0; i < map.tiles.length; i++) {
@@ -2025,11 +2139,5 @@ export class Renderer {
       ctx.fillStyle = '#fff';
       ctx.fillRect(x - 25 * S, y - 25 * S, 50 * S, 50 * S);
     }
-    const vw = this.width / this.camera.zoom;
-    const vh = this.height / this.camera.zoom;
-    ctx.strokeStyle = '#ffd86b';
-    ctx.lineWidth = 2 / scale;
-    ctx.strokeRect(this.camera.x, this.camera.y, vw, vh);
-    return scale;
   }
 }
