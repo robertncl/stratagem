@@ -440,7 +440,7 @@ export function showHelp(g?: Game) {
       <li><b>Drag</b> to pan, <b>wheel</b> or <kbd>+</kbd>/<kbd>−</kbd> to zoom, arrow keys to scroll.</li>
       <li><kbd>Space</kbd>/<kbd>N</kbd> next unit · <kbd>F</kbd> fortify · <kbd>S</kbd> sleep · <kbd>B</kbd> found city · <kbd>P</kbd> preach · <kbd>L</kbd> launch · <kbd>C</kbd> centre · <kbd>Del</kbd> disband</li>
       <li>Click the minimap or a log entry to jump there.</li>
-      <li><kbd>Enter</kbd> end turn · <kbd>T</kbd> research · <kbd>D</kbd> diplomacy · <kbd>E</kbd> empire · <kbd>Esc</kbd> deselect / menu</li>
+      <li><kbd>Enter</kbd> end turn · <kbd>T</kbd> research · <kbd>D</kbd> diplomacy · <kbd>E</kbd> empire · <kbd>M</kbd> sound on/off · <kbd>Esc</kbd> deselect / menu</li>
     </ul></div>
     <div><h2>Expand &amp; exploit</h2><ul>
       <li>Settlers found cities (3+ tiles apart, not in foreign land). New cities take the name of the nearest real town.</li>
