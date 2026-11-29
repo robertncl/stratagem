@@ -7,7 +7,7 @@ import { TERRAIN } from '../data/terrain';
 import { UNITS, UNIT_LIST, UnitDef, isMilitary, isRanged } from '../data/units';
 import type { Game } from '../game';
 import { distance, tilesInRadius } from '../hex';
-import { availableBuilds, buyCost, canBuild, computeCityYields, isCoastal, tileYield } from '../rules/cities';
+import { availableBuilds, buyCost, canBuild, CityYields, computeCityYields, isCoastal, tileYield } from '../rules/cities';
 import { bestDefender, previewCombat } from '../rules/combat';
 import { enterKind, findPath } from '../rules/movement';
 import { cannotPreach, holyReligion } from '../rules/religion';
@@ -26,6 +26,10 @@ interface Ctx {
   reserved: number[];
   /** garrison assignments: unit id → city tile */
   garrison: Map<number, number>;
+  /** city yields during the production phase, when nothing moves (see yieldsOf) */
+  yields: Map<number, CityYields>;
+  /** the realm's two most productive cities, ranked once per turn */
+  workshops?: City[];
 }
 
 const MAX_PATH_NODES = 2500;
@@ -46,6 +50,7 @@ export function runAI(g: Game, pid: number) {
     myStrength: g.militaryStrength(pid),
     reserved: [],
     garrison: new Map(),
+    yields: new Map(),
   };
   computeThreat(ctx);
   if (!p.isMinor) diplomacy(ctx);
@@ -630,6 +635,16 @@ function missionaryTurn(ctx: Ctx, u: Unit) {
 
 // ---------------------------------------------------------------- production
 
+/**
+ * A city's yields, computed once per production phase: by then no unit moves,
+ * and choosing a build doesn't change what a city yields.
+ */
+function yieldsOf(ctx: Ctx, city: City): CityYields {
+  let y = ctx.yields.get(city.id);
+  if (!y) ctx.yields.set(city.id, (y = computeCityYields(ctx.g, city)));
+  return y;
+}
+
 function production(ctx: Ctx, city: City) {
   const { g, pid } = ctx;
   const defenders = militaryOn(g, city.tile, pid).length;
@@ -665,7 +680,7 @@ function chooseBuild(ctx: Ctx, city: City, defenders: number, desired: number): 
   const settlers = allUnits.filter((u) => u.type === 'settler').length;
   const settlersBuilding = ctx.cities.filter((c) => c.build?.kind === 'unit' && c.build.id === 'settler').length;
   const atWar = ctx.enemies.length > 0;
-  const yields = computeCityYields(g, city);
+  const yields = yieldsOf(ctx, city);
 
   // expansion
   const targetCities = 9 + Math.round(p.aggression * 4);
@@ -709,7 +724,8 @@ function chooseBuild(ctx: Ctx, city: City, defenders: number, desired: number): 
   // the space race, run from the realm's best workshop
   if (canBuild(g, city, { kind: 'building', id: 'apolloProgram' }) || g.player(pid).projects?.includes('apolloProgram')) {
     // the two best workshops each get a Spaceport, so ship parts go up side by side
-    const top = [...ctx.cities].sort((a, b) => computeCityYields(g, b).prod - computeCityYields(g, a).prod).slice(0, 2);
+    ctx.workshops ??= [...ctx.cities].sort((a, b) => yieldsOf(ctx, b).prod - yieldsOf(ctx, a).prod).slice(0, 2);
+    const top = ctx.workshops;
     if (top.includes(city) || city.buildings.includes('spaceport')) {
       for (const id of SPACE_BUILDS) {
         if (id === 'apolloProgram' && city !== top[0]) continue;
