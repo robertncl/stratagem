@@ -20,7 +20,7 @@ import {
   tileYield,
 } from '../core/rules/cities';
 import { bestDefender, previewCombat } from '../core/rules/combat';
-import { findPath, reachableThisTurn, PathStep } from '../core/rules/movement';
+import { findPath, isWaterTile, reachableThisTurn, PathStep } from '../core/rules/movement';
 import { DISSENT_PROD_PCT, RELIGIONS } from '../core/data/religions';
 import { faithShares, faithYields, holyReligion, preachTargets } from '../core/rules/religion';
 import { faithIcon } from './render/faith';
@@ -41,6 +41,8 @@ import {
   showTech,
 } from './dialogs';
 import { CityTileInfo, Renderer, START_ZOOM, textColorFor } from './renderer';
+import { attackSound, moveSound, turnCues } from './sfx/cues';
+import { sfx } from './sfx/synth';
 import * as storage from './storage';
 import { Tutorial } from './tutorial';
 
@@ -67,6 +69,10 @@ export class App {
   private tutorial: Tutorial | null = null;
   /** super weapon being aimed (unit id) */
   private aiming: number | null = null;
+  /** log entries made during the other realms' turns, for their sounds */
+  private turnEvents: LogEntry[] = [];
+  /** the victory or defeat fanfare has played for this game */
+  private endPlayed = false;
 
   // ------------------------------------------------------------ lifecycle
 
@@ -74,6 +80,7 @@ export class App {
     this.tutorial?.close(false);
     this.unsubscribe?.();
     this.game = game;
+    this.endPlayed = !!game.s.winner;
     game.ai = runAI;
     if (!this.renderer) {
       this.renderer = new Renderer(this.canvas, game);
@@ -250,6 +257,13 @@ export class App {
       this.requestRender();
     });
     window.addEventListener('keydown', (e) => this.onKey(e));
+    // audio may only start after a gesture; every button clicks
+    for (const ev of ['pointerdown', 'keydown'] as const) window.addEventListener(ev, () => sfx.unlock(), { capture: true });
+    document.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('button:not(:disabled)')) sfx.play('click');
+    });
+    $('btn-sound').addEventListener('click', () => this.toggleSound());
+    this.renderSoundButton();
 
     $('btn-endturn').addEventListener('click', () => this.endTurnButton());
     $('tb-research').addEventListener('click', () => this.openTech());
@@ -310,6 +324,7 @@ export class App {
       case 'n':
         if (u) u.goto = null;
         this.nextUnit(true, true);
+        if (this.selUnit !== null) sfx.play('select');
         break;
       case 'f':
         if (u) this.unitAction('fortify');
@@ -344,6 +359,9 @@ export class App {
       case 'h':
       case '?':
         showHelp(this.game);
+        break;
+      case 'm':
+        this.toggleSound();
         break;
       case 'Escape':
         if (this.aiming !== null) this.aiming = null;
@@ -429,6 +447,7 @@ export class App {
       const ready = own.filter((x) => x.moves > 0);
       const next = idx >= 0 ? own[(idx + 1) % own.length] : (ready[0] ?? own[0]);
       this.selectUnit(next);
+      sfx.play('select');
       this.closeCityPanel();
       this.refresh();
       return;
@@ -457,21 +476,37 @@ export class App {
     const city = g.cityAt(tile);
     const occupant = foreignUnits[0]?.owner ?? (city && city.owner !== this.me ? city.owner : -1);
     if (occupant >= 0 && !g.atWar(this.me, occupant) && distance(g.map, u.tile, tile) <= Math.max(1, UNITS[u.type].range ?? 1)) {
-      if (!isMilitary(UNITS[u.type])) return this.toast('Civilians cannot attack.');
-      if (!g.canDeclareWar(this.me, occupant)) return this.toast(`A peace treaty with ${g.player(occupant).name} is still in force.`);
+      if (!isMilitary(UNITS[u.type])) return this.toast('Civilians cannot attack.', 3200, true);
+      if (!g.canDeclareWar(this.me, occupant)) return this.toast(`A peace treaty with ${g.player(occupant).name} is still in force.`, 3200, true);
       const ok = await confirmDialog(`Declare war on ${g.player(occupant).name}?`, 'Attacking breaks the peace. Every one of their units and cities becomes hostile.', 'Declare war');
       if (!ok) return;
       g.declareWar(this.me, occupant);
+      sfx.play('war');
     }
-    if (isRanged(UNITS[u.type]) && g.canAttack(u, tile)) {
-      g.attack(u, tile);
-    } else if (distance(g.map, u.tile, tile) === 1 && g.canAttack(u, tile)) {
-      g.attack(u, tile);
+    const type = u.type;
+    if ((isRanged(UNITS[u.type]) || distance(g.map, u.tile, tile) === 1) && g.canAttack(u, tile)) {
+      this.combatSound(type, g.attack(u, tile));
     } else {
       const res = g.moveUnit(u, tile);
-      if (!res.moved && !res.combat && u.tile !== tile && u.goto === null) this.toast('That tile cannot be reached.');
+      if (res.combat) this.combatSound(type, res.combat);
+      else if (res.capturedCity) sfx.play('capture');
+      else if (res.moved) {
+        const moved = g.unit(u.id);
+        sfx.play(moveSound(type, !!moved && isWaterTile(g, moved.tile)));
+      }
+      if (!res.moved && !res.combat && u.tile !== tile && u.goto === null) this.toast('That tile cannot be reached.', 3200, true);
     }
     this.afterAction();
+  }
+
+  /** The clash of an attack, then a sting for the unit that fell. */
+  private combatSound(attackerType: string, res: { defenderDied: boolean; attackerDied: boolean } | null | undefined) {
+    if (!res) return;
+    const weapon = attackSound(attackerType);
+    sfx.play(weapon);
+    const after = weapon === 'sword' || weapon === 'musket' ? 0.45 : 0.75;
+    if (res.attackerDied) sfx.play('lost', after);
+    else if (res.defenderDied) sfx.play('kill', after);
   }
 
   private afterAction() {
@@ -527,8 +562,8 @@ export class App {
         if (u.type !== 'missionary') return;
         const targets = preachTargets(g, u);
         const city = targets.find((c) => c.id === cityId) ?? targets[0];
-        if (!city) return this.toast('Move next to a city of another faith to preach there.');
-        g.preach(u, city);
+        if (!city) return this.toast('Move next to a city of another faith to preach there.', 3200, true);
+        if (g.preach(u, city)) sfx.play('religion');
         this.renderLog();
         this.nextUnit(true);
         this.refresh();
@@ -536,9 +571,11 @@ export class App {
       }
       case 'fortify':
         g.fortify(u);
+        sfx.play('fortify');
         break;
       case 'sleep':
         g.sleep(u);
+        sfx.play('sleep');
         break;
       case 'wake':
         g.wake(u);
@@ -551,9 +588,10 @@ export class App {
         break;
       case 'found': {
         const why = g.canFoundCity(u);
-        if (why) return this.toast(why);
+        if (why) return this.toast(why, 3200, true);
         const city = g.foundCity(u);
         if (city) {
+          sfx.play('found');
           this.selUnit = null;
           this.selTile = city.tile;
           this.openCityPanel(city.id);
@@ -787,7 +825,10 @@ export class App {
     const unit = el.closest<HTMLElement>('[data-unit]')?.dataset.unit;
     if (unit) {
       const u = this.game.unit(Number(unit));
-      if (u) this.selectUnit(u);
+      if (u) {
+        this.selectUnit(u);
+        sfx.play('select');
+      }
       this.refresh();
       return;
     }
@@ -934,12 +975,16 @@ export class App {
     const focus = el.closest<HTMLElement>('[data-focus]')?.dataset.focus as CityFocus | undefined;
     if (focus) this.game.setFocus(city, focus);
     if (act === 'buy') {
-      if (this.game.buy(city)) this.toast(`Purchased — ${buildName(city.build)} will be ready next turn.`);
+      if (this.game.buy(city)) {
+        sfx.play('buy');
+        this.toast(`Purchased — ${buildName(city.build)} will be ready next turn.`);
+      } else sfx.play('error');
     }
     if (build) {
       const [kind, id] = build.split(':');
       const item: BuildItem = kind === 'wealth' ? { kind: 'wealth' } : ({ kind, id } as BuildItem);
       this.game.setBuild(city, item);
+      sfx.play('build');
     }
     this.refresh();
   }
@@ -992,6 +1037,7 @@ export class App {
   endTurn() {
     if (this.busy || this.game.s.winner) return;
     this.busy = true;
+    this.turnEvents = [];
     $('busy').hidden = false;
     this.renderEndTurn();
     window.setTimeout(() => {
@@ -1009,15 +1055,21 @@ export class App {
   private async afterTurn() {
     const g = this.game;
     this.renderLog();
-    this.showBlasts();
+    const struck = this.showBlasts();
+    const cues = turnCues(this.turnEvents, { me: this.me, isMinor: (p) => g.player(p).isMinor, gunpowder: g.player(this.me).techs.includes('gunpowder') });
+    this.turnEvents = [];
     if (this.checkWinner()) return;
+    if (!struck) sfx.sequence(cues.length ? cues : ['turn']);
     // peace offers from AIs
     for (const prop of [...g.s.proposals]) {
       if (prop.to !== this.me) continue;
       g.s.proposals = g.s.proposals.filter((x) => x !== prop);
       if (!g.atWar(prop.from, this.me)) continue;
       const ok = await confirmDialog(`${g.player(prop.from).name} sues for peace`, `${g.player(prop.from).ruler || 'Their envoys'} offer${g.player(prop.from).ruler ? 's' : ''} to end the war. A treaty will last at least 10 turns.`, 'Accept peace', false);
-      if (ok) g.makePeace(prop.from, this.me);
+      if (ok) {
+        g.makePeace(prop.from, this.me);
+        sfx.play('peace');
+      }
     }
     this.selUnit = null;
     this.nextUnit(true);
@@ -1073,17 +1125,20 @@ export class App {
     if (!ok) return;
     this.aiming = null;
     g.launch(u, tile);
-    this.showBlasts();
+    if (!this.showBlasts()) sfx.play('nuke');
     this.renderLog();
     this.afterAction();
   }
 
-  /** Animate strikes the player can see, and warn when one hit the player. */
-  private showBlasts() {
+  /** Animate strikes the player can see, and warn when one hit the player. Returns whether any was seen. */
+  private showBlasts(): boolean {
     const g = this.game;
+    let seen = false;
     for (const b of g.blasts) {
       if (!g.isExplored(b.tile)) continue;
       this.renderer.showBlast(b.tile, b.radius, b.intercepted);
+      if (!seen) sfx.play(b.intercepted ? 'intercept' : 'nuke');
+      seen = true;
       const mine = g.cityAt(b.tile)?.owner === this.me || g.map.tiles[b.tile].owner === this.me;
       if (mine && b.by !== this.me) {
         this.renderer.centerOn(b.tile);
@@ -1091,10 +1146,13 @@ export class App {
       }
     }
     g.blasts = [];
+    return seen;
   }
 
   private checkWinner(): boolean {
     if (!this.game.s.winner) return false;
+    if (!this.endPlayed) sfx.play(this.game.s.winner.player === this.me ? 'victory' : 'defeat');
+    this.endPlayed = true;
     this.gameOver();
     return true;
   }
@@ -1114,6 +1172,7 @@ export class App {
       research: (tech) => {
         this.game.setResearchGoal(this.me, null);
         this.game.setResearch(this.me, tech);
+        sfx.play('research');
         this.refresh();
       },
       goal: (tech) => {
@@ -1130,15 +1189,19 @@ export class App {
       declareWar: async (pid) => {
         closeDialog('dlg-diplo');
         const ok = await confirmDialog(`Declare war on ${g.player(pid).name}?`, 'Their armies and cities become hostile at once.', 'Declare war');
-        if (ok) g.declareWar(this.me, pid);
+        if (ok) {
+          g.declareWar(this.me, pid);
+          sfx.play('war');
+        }
         this.refresh();
         this.renderLog();
       },
       proposePeace: (pid) => {
         if (peaceWouldBeAccepted(g, pid)) {
           g.makePeace(this.me, pid);
+          sfx.play('peace');
           this.toast(`${g.player(pid).name} accepts peace.`);
-        } else this.toast(`${g.player(pid).name} refuses — they believe the war still favours them.`);
+        } else this.toast(`${g.player(pid).name} refuses — they believe the war still favours them.`, 3200, true);
         closeDialog('dlg-diplo');
         this.refresh();
         this.renderLog();
@@ -1170,7 +1233,8 @@ export class App {
   }
 
   private onLogEntry(e: LogEntry) {
-    if (!this.busy && this.relevant(e)) this.renderLog();
+    if (this.busy) this.turnEvents.push(e);
+    else if (this.relevant(e)) this.renderLog();
   }
 
   private renderLog() {
@@ -1182,7 +1246,24 @@ export class App {
     log.scrollTop = log.scrollHeight;
   }
 
-  toast(text: string, ms = 3200) {
+  /** Turn sound effects on or off. */
+  private toggleSound() {
+    sfx.setEnabled(!sfx.enabled);
+    if (sfx.enabled) sfx.play('select');
+    this.renderSoundButton();
+    this.toast(sfx.enabled ? 'Sound on.' : 'Sound off.', 1500);
+  }
+
+  private renderSoundButton() {
+    const b = $('btn-sound');
+    b.textContent = sfx.enabled ? '🔊' : '🔇';
+    b.setAttribute('aria-pressed', String(sfx.enabled));
+    b.title = sfx.enabled ? 'Sound on — click to mute (M)' : 'Sound off — click to unmute (M)';
+  }
+
+  /** Show a short message; `error` adds a warning sound. */
+  toast(text: string, ms = 3200, error = false) {
+    if (error) sfx.play('error');
     const t = $('toast');
     t.textContent = text;
     t.hidden = false;

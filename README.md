@@ -68,6 +68,7 @@ npm run preview    # serves dist/ at http://localhost:4173
   - Score: have the highest score when turn 325 ends (2050 AD). Score is 8 per city, 3 per population, 5 per tech, 20 per wonder and 1 per 4 tiles of territory.
 
   You are eliminated, and lose, when your last city falls. Units alone don't keep you in the game.
+- **Sound.** Every action and event has its own sound effect, synthesized in the browser as it plays (there are no audio files). Units march, gallop, row or rumble as they move, and fight with blades, arrows, catapults, muskets, cannon, machine guns or rockets by type. Founding and capturing cities, discoveries, wonders, war, peace, conversions and nuclear strikes each have a cue. After a turn, the three most important events of the other realms' turns play in order, or a bell if nothing happened. Mute with the speaker button in the top bar or `M`. The setting is kept in `localStorage`.
 - **Saves.** The game autosaves each time you end a turn. The menu has **Continue** (the autosave) and three manual save slots. Saves are kept in the browser's `localStorage` under keys starting with `stratagem:`, so they stay with that browser and site.
 
 ### Controls
@@ -87,6 +88,7 @@ npm run preview    # serves dist/ at http://localhost:4173
 | `Del` / `Backspace` | Disband |
 | `Enter` | End turn |
 | `T` / `D` / `E` / `H` (or `?`) | Research / diplomacy / empire / help |
+| `M` | Sound on / off |
 | `Esc` | Close the city panel, then deselect, then open the menu |
 
 ## Development
@@ -115,6 +117,7 @@ src/core/            pure game logic: no DOM, runs headless
   ai/ai.ts           computer players
 src/ui/
   app.ts             App: input, HUD, selection, city panel, turn flow
+  sfx/               sound effects: which cue goes with what (cues.ts), Web Audio synthesis (synth.ts)
   renderer.ts        canvas map and minimap drawing
   render/            terrain textures, flat icons, faith badges, leader portraits
                      (SVG), and three/: 3D models
