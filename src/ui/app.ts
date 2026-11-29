@@ -26,6 +26,8 @@ import { faithShares, faithYields, holyReligion, preachTargets } from '../core/r
 import { faithIcon } from './render/faith';
 import { spaceStatus } from '../core/rules/space';
 import { cannotStrike, FALLOUT_TURNS, SHIELD_CHANCE, strikePreview } from '../core/rules/nuclear';
+import { isSeismic, volcanoTile } from '../core/rules/disasters';
+import { VOLCANOES } from '../core/data/disasters';
 import type { BuildItem, City, CityFocus, LogEntry, Unit } from '../core/types';
 import {
   $,
@@ -41,7 +43,7 @@ import {
   showTech,
 } from './dialogs';
 import { CityTileInfo, Renderer, START_ZOOM, textColorFor } from './renderer';
-import { attackSound, moveSound, turnCues } from './sfx/cues';
+import { attackSound, disasterSound, moveSound, SfxId, turnCues } from './sfx/cues';
 import { sfx } from './sfx/synth';
 import * as storage from './storage';
 import { Tutorial } from './tutorial';
@@ -73,6 +75,8 @@ export class App {
   private turnEvents: LogEntry[] = [];
   /** the victory or defeat fanfare has played for this game */
   private endPlayed = false;
+  /** volcano tiles on this map, with their names */
+  private volcanoes = new Map<number, string>();
 
   // ------------------------------------------------------------ lifecycle
 
@@ -81,6 +85,7 @@ export class App {
     this.unsubscribe?.();
     this.game = game;
     this.endPlayed = !!game.s.winner;
+    this.volcanoes = new Map(VOLCANOES.map((v) => [volcanoTile(game, v), v.name]));
     game.ai = runAI;
     if (!this.renderer) {
       this.renderer = new Renderer(this.canvas, game);
@@ -636,6 +641,13 @@ export class App {
     parts.push(`<h4>${TERRAIN[t.t].name}${t.river ? ' · River' : ''}${t.res ? ` · ${RESOURCES[t.res].name}` : ''}</h4>`);
     parts.push(`<div><span class="ico food"></span> ${y.food} &nbsp;<span class="ico prod"></span> ${y.prod} &nbsp;<span class="ico gold"></span> ${y.gold}${TERRAIN[t.t].defense ? ` &nbsp;· defence ${TERRAIN[t.t].defense > 0 ? '+' : ''}${Math.round(TERRAIN[t.t].defense * 100)}%` : ''}</div>`);
     if (t.fallout) parts.push(`<div class="neg">☢ Fallout: no yields for ${t.fallout} more turn${t.fallout > 1 ? 's' : ''}</div>`);
+    if (t.hazard) {
+      const n = `${t.hazard.turns} more turn${t.hazard.turns > 1 ? 's' : ''}`;
+      parts.push(`<div class="neg">${t.hazard.kind === 'flood' ? `🌊 Flooded: no food for ${n}` : `🌋 Ash: no yields for ${n}`}</div>`);
+    }
+    const volcano = this.volcanoes.get(tile);
+    if (volcano) parts.push(`<div class="neg">🌋 ${volcano}, an active volcano</div>`);
+    else if (!TERRAIN[t.t].water && isSeismic(g, tile)) parts.push(`<div class="muted">Earthquake country</div>`);
     if (t.owner >= 0) parts.push(`<div class="muted">${esc(g.player(t.owner).name)}</div>`);
     const city = g.cityAt(tile);
     if (city) parts.push(`<div><b>${esc(city.name)}</b> (size ${city.pop})${city.religion ? ` · ${faithIcon(city.religion, 12)} ${RELIGIONS[city.religion].adjective}` : ''}</div>`);
@@ -1058,8 +1070,10 @@ export class App {
     const struck = this.showBlasts();
     const cues = turnCues(this.turnEvents, { me: this.me, isMinor: (p) => g.player(p).isMinor, gunpowder: g.player(this.me).techs.includes('gunpowder') });
     this.turnEvents = [];
+    const disaster = this.showDisasters();
     if (this.checkWinner()) return;
-    if (!struck) sfx.sequence(cues.length ? cues : ['turn']);
+    const sounds: SfxId[] = disaster ? [disaster, ...cues] : cues;
+    if (!struck) sfx.sequence(sounds.length ? sounds.slice(0, 3) : ['turn']);
     // peace offers from AIs
     for (const prop of [...g.s.proposals]) {
       if (prop.to !== this.me) continue;
@@ -1147,6 +1161,17 @@ export class App {
     }
     g.blasts = [];
     return seen;
+  }
+
+  /** Warn about natural disasters that hit the player this turn. Returns the sound of the first. */
+  private showDisasters(): SfxId | null {
+    const g = this.game;
+    const mine = g.disasters.filter((d) => d.players.includes(this.me));
+    g.disasters = [];
+    if (!mine.length) return null;
+    const more = mine.length > 1 ? ` (+${mine.length - 1} more in the log)` : '';
+    this.toast(`${mine[0].text}${more}`, 6000);
+    return disasterSound(mine[0].id);
   }
 
   private checkWinner(): boolean {

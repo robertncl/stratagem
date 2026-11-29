@@ -21,7 +21,7 @@ Otherwise, choose **New Game**, pick a start era and a realm, and set the option
 | Option | Effect |
 | --- | --- |
 | Start era | *Medieval* (the default) starts in 1400 AD with the kingdoms of late medieval Europe. *Classical* starts in 500 BC with Rome, Carthage and the peoples of antiquity, and plays on through the Middle Ages to 2050 (see below). |
-| Difficulty | Changes AI yields only. Easy: AI cities produce 85% of normal yields. Hard: they produce 125%, each AI power starts with an extra Levy and Settler, and AIs are a little keener to attack you. |
+| Difficulty | Changes AI yields and natural disasters. Easy: AI cities produce 85% of normal yields, and disasters come half as often and strike more lightly. Hard: AI cities produce 125%, each AI power starts with an extra Levy and Settler, AIs are a little keener to attack you, and disasters come 1.6× as often and strike 1.4× as hard. |
 | Map | *Known world* (the default) starts with the whole map charted. *Unexplored* starts it hidden. |
 | Seed | Leave blank for a random game. Enter a number to get the same map and starting positions every time. |
 
@@ -60,6 +60,14 @@ npm run preview    # serves dist/ at http://localhost:4173
   - **The old gods.** Realms start with Hellenism, the Punic faith, Druidism or Germanic paganism, with holy cities at Cumae, Gadir, Cenabum and Uppsala. The first great power to learn Monotheism founds Catholicism, and the first to learn Theology founds Islam. Then the old faiths wane (half pressure), and a realm of the old gods that learns a world faith's founding tech converts to it.
   - **Ancient names.** New cities take the ancient name of the nearest town that had one (Lutetia, Londinium, Lugdunum…).
   - The era names in the tech tree follow history in both starts: Ancient, Classical, Medieval, then the Renaissance onwards. A medieval game plays exactly as before: none of the classical content exists in it.
+- **Natural disasters.** From turn 20, disasters can strike any realm, AI or human. At most one hits a city per turn, and a disaster never destroys a city.
+  - *Plague* and *famine* cost people. Aqueducts and Hospitals make plague rarer; Granaries and Supermarkets do the same for famine.
+  - *Floods* hit cities by rivers: the nearby river land grows no food for a few turns.
+  - *Earthquakes* strike the seismic south (Italy, the Balkans, southern Iberia, North Africa). They bring down walls and buildings, but never wonders.
+  - *Eruptions* of Vesuvius and Etna bury nearby units and leave land under ash, which yields nothing for a while.
+  - *Storms* batter units at sea, and can sink weak ones.
+
+  How often disasters come, and how hard they strike, scales with difficulty: ×0.5 and ×0.6 on Easy, ×1.6 and ×1.4 on Hard. The map marks flooded and ash-covered land, and each disaster that hits you plays its own sound.
 - **Diplomacy.** Declare war, sue for peace, and accept or reject AI peace offers. Peace treaties last at least 10 turns.
 - **Victory.** There are four ways to win:
   - Conquest: be the last great power standing.
@@ -111,7 +119,7 @@ src/core/            pure game logic: no DOM, runs headless
   map/geography.ts   Western Europe in lon/lat: coasts, ranges, rivers, towns
   map/mapgen.ts      rasterises geography onto the hex grid
   data/              terrain, units, buildings, techs, nations, religions
-  rules/             movement + A*, combat, city economy, religion, space race, nuclear weapons
+  rules/             movement + A*, combat, city economy, religion, space race, nuclear weapons, natural disasters
   game.ts            Game: state, caches, actions, turn cycle, victory
   setup.ts           new-game creation
   ai/ai.ts           computer players

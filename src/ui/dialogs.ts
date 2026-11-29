@@ -12,6 +12,7 @@ import type { Difficulty } from '../core/types';
 import { AUTOSAVE, info, SLOTS } from './storage';
 import { FLIGHT_TURNS, spaceStatus } from '../core/rules/space';
 import { FALLOUT_TURNS, SHIELD_CHANCE, SHIELD_RANGE } from '../core/rules/nuclear';
+import { DISASTER_GRACE_TURNS, DISASTER_LIST, DISASTER_SCALE } from '../core/data/disasters';
 import { faithIcon } from './render/faith';
 import { leaderPortrait } from './render/portraits';
 import { TECHS } from '../core/data/techs';
@@ -466,6 +467,12 @@ export function showHelp(g?: Game) {
       <li>Select one and press <kbd>L</kbd>, then click a target. The blast is previewed in red. Every unit in it dies, yours included, and cities in it lose most of their people and many buildings.</li>
       <li>Land in the blast yields nothing for ${FALLOUT_TURNS} turns. Striking a realm you are at peace with means war, and other powers will be readier to make war on you.</li>
       <li>A <b>Missile Shield</b> (Satellites) shoots down ${Math.round(SHIELD_CHANCE * 100)}% of strikes aimed within ${SHIELD_RANGE} tiles of its city.</li>
+    </ul></div>
+    <div><h2>Natural disasters</h2><ul>
+      <li>From turn ${DISASTER_GRACE_TURNS}, ${DISASTER_LIST.map((d) => `${d.icon} ${d.name.toLowerCase()}`).join(', ')} can strike any realm. They never destroy a city.</li>
+      <li>Aqueducts and Hospitals guard against plague, and Granaries and Supermarkets against famine.</li>
+      <li>Flooded land (blue) grows no food, and ash (grey) yields nothing, for a few turns.</li>
+      <li>${g ? `On ${g.s.difficulty[0].toUpperCase() + g.s.difficulty.slice(1)} difficulty, disasters come ${DISASTER_SCALE[g.s.difficulty].frequency}× as often as on Normal and strike ${DISASTER_SCALE[g.s.difficulty].severity}× as hard.` : 'Easy halves how often they come, and Hard makes them more frequent and more severe.'}</li>
     </ul></div>
     <div><h2>Victory</h2><ul>
       <li><b>Conquest</b>: be the last great power standing.</li>

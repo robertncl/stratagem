@@ -521,6 +521,46 @@ export class Renderer {
       ctx.fill();
       if (z * this.dpr > 0.45) for (const t of fallout) drawTrefoil(ctx, this.centers[t][0], this.centers[t][1] - HEX * 0.45, HEX * 0.17, 'rgba(40,36,8,0.55)', 'rgba(232,214,74,0.75)');
     }
+    // natural disasters: floodwater (wavy blue) and volcanic ash (speckled grey)
+    const flooded = tiles.filter((t) => g.map.tiles[t].hazard?.kind === 'flood' && g.isExplored(t));
+    const ashen = tiles.filter((t) => g.map.tiles[t].hazard?.kind === 'ash' && g.isExplored(t));
+    for (const [list, fill] of [
+      [flooded, 'rgba(58,128,210,0.34)'],
+      [ashen, 'rgba(48,42,40,0.6)'],
+    ] as const) {
+      if (!list.length) continue;
+      ctx.beginPath();
+      for (const t of list) this.hexPath(ctx, this.centers[t][0], this.centers[t][1], HEX - 1);
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    if (z * this.dpr > 0.45 && (flooded.length || ashen.length)) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(200,228,255,0.7)';
+      ctx.lineWidth = HEX * 0.07;
+      ctx.beginPath();
+      for (const t of flooded) {
+        const [x, y] = this.centers[t];
+        for (const dy of [-0.22, 0.12]) {
+          const w = HEX * 0.5;
+          ctx.moveTo(x - w, y + dy * HEX);
+          ctx.bezierCurveTo(x - w / 2, y + (dy - 0.14) * HEX, x, y + (dy + 0.14) * HEX, x + w / 2, y + dy * HEX);
+          ctx.quadraticCurveTo(x + (w * 3) / 4, y + (dy - 0.08) * HEX, x + w, y + dy * HEX);
+        }
+      }
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(190,182,170,0.6)';
+      for (const t of ashen) {
+        const [x, y] = this.centers[t];
+        for (let k = 0; k < 7; k++) {
+          ctx.beginPath();
+          ctx.arc(x + (hash2(t, k, 11) - 0.5) * HEX * 1.1, y + (hash2(t, k, 12) - 0.5) * HEX * 0.9, HEX * 0.05, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
     if (ov.strike && ov.strike.tiles.length) {
       ctx.beginPath();
       for (const t of ov.strike.tiles) this.hexPath(ctx, this.centers[t][0], this.centers[t][1], HEX - 2);

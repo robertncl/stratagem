@@ -1,5 +1,6 @@
 // Which sound effect goes with which unit, action and log entry. Pure logic, no audio: see synth.ts.
 
+import type { DisasterId } from '../../core/data/disasters';
 import { UNITS } from '../../core/data/units';
 import type { LogEntry } from '../../core/types';
 
@@ -43,7 +44,28 @@ export type SfxId =
   | 'nuke'
   | 'intercept'
   | 'victory'
-  | 'defeat';
+  | 'defeat'
+  // natural disasters
+  | 'plague'
+  | 'famine'
+  | 'flood'
+  | 'quake'
+  | 'eruption'
+  | 'storm';
+
+const DISASTER_SOUNDS: Record<DisasterId, SfxId> = {
+  plague: 'plague',
+  famine: 'famine',
+  flood: 'flood',
+  earthquake: 'quake',
+  eruption: 'eruption',
+  storm: 'storm',
+};
+
+/** The sound of a natural disaster. */
+export function disasterSound(id: DisasterId): SfxId {
+  return DISASTER_SOUNDS[id];
+}
 
 const ENGINES = new Set(['tank', 'modernArmor', 'mechInfantry', 'rocketArtillery']);
 
@@ -93,8 +115,8 @@ export interface CueContext {
 
 /**
  * The sound for an event that happened during the other realms' turns, or null when it
- * doesn't concern the player enough to be heard. Nuclear strikes are not handled here:
- * the app plays them as it shows each blast.
+ * doesn't concern the player enough to be heard. Nuclear strikes and natural disasters
+ * are not handled here: the app plays them from Game.blasts and Game.disasters.
  */
 export function cueForLog(e: LogEntry, ctx: CueContext): Cue | null {
   const mine = e.players.includes(ctx.me);

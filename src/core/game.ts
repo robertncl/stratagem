@@ -28,6 +28,7 @@ import { bestDefender, CombatResult, resolveCombat } from './rules/combat';
 import { DISSENT_UNREST } from './data/religions';
 import { completeProject, onCapitalLost, spaceArrival } from './rules/space';
 import { Blast, decayFallout, launch } from './rules/nuclear';
+import { decayHazards, DisasterEvent, rollDisasters } from './rules/disasters';
 import { migrateReligion, onTechDiscovered, preach, seedCityFaith, spreadReligion, syncStateReligion } from './rules/religion';
 import { enterKind, findPath, isWaterTile, moveCost, ALL_MOVES, terrainAllowed } from './rules/movement';
 import type { BuildItem, City, CityFocus, GameState, LogEntry, LogKind, Player, Relation, Unit } from './types';
@@ -59,6 +60,8 @@ export class Game {
   visible: Uint8Array;
   /** nuclear strikes since the UI last looked (not serialised) */
   blasts: Blast[] = [];
+  /** natural disasters since the interface last looked (it empties the list) */
+  disasters: DisasterEvent[] = [];
 
   constructor(state: GameState) {
     this.s = state;
@@ -662,6 +665,8 @@ export class Game {
     for (const p of this.s.players) if (p.alive) this.processPlayer(p.id);
     spreadReligion(this);
     decayFallout(this);
+    decayHazards(this);
+    rollDisasters(this);
     this.s.turn++;
     this.checkVictory();
     // human units continue multi-turn moves

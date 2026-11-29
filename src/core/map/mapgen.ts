@@ -16,6 +16,8 @@ export interface Tile {
   city: number;
   /** turns of nuclear fallout left: the tile yields nothing until it clears */
   fallout?: number;
+  /** a natural disaster's mark: flooded land grows no food, ash yields nothing, until `turns` runs out */
+  hazard?: { kind: 'flood' | 'ash'; turns: number };
 }
 
 export interface GameMap {

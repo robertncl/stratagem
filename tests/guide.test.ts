@@ -29,7 +29,7 @@ describe('game guide', () => {
 
   it('every placeholder in the page has data, and every contents link a section', () => {
     for (const [, name] of html.matchAll(/data-const="(\w+)"/g)) expect(CONSTANTS[name], name).toBeDefined();
-    const tables = ['realms', 'realmsClassical', 'terrain', 'resources', 'growth', 'units', 'buildings', 'wonders', 'projects', 'faiths'];
+    const tables = ['realms', 'realmsClassical', 'terrain', 'resources', 'growth', 'units', 'buildings', 'wonders', 'projects', 'faiths', 'disasters'];
     for (const [, name] of html.matchAll(/data-table="(\w+)"/g)) expect(tables, name).toContain(name);
     for (const [, id] of html.matchAll(/<li><a href="#(\w+)">/g)) expect(html, id).toContain(`<section id="${id}"`);
   });

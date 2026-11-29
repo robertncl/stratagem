@@ -15,6 +15,7 @@ import { AI_LAUNCH_COOLDOWN, FALLOUT_TURNS, SHIELD_CHANCE, SHIELD_RANGE } from '
 import { FLIGHT_TURNS } from '../core/rules/space';
 import { MAX_BORDER_RADIUS, WORK_RADIUS, growthThreshold } from '../core/rules/cities';
 import { MAX_TURNS } from '../core/setup';
+import { DISASTER_GRACE_TURNS, DISASTER_LIST, DISASTER_SCALE } from '../core/data/disasters';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -63,6 +64,11 @@ export const CONSTANTS: Record<string, string | number> = {
   CLASSICAL_BUILDING_COUNT: count(BUILDING_LIST.filter(isBuilding), 'classical'),
   WONDER_COUNT: count(BUILDING_LIST.filter((b) => b.wonder), 'medieval'),
   CLASSICAL_WONDER_COUNT: count(BUILDING_LIST.filter((b) => b.wonder), 'classical'),
+  DISASTER_GRACE_TURNS,
+  DISASTER_EASY_FREQ: DISASTER_SCALE.easy.frequency,
+  DISASTER_HARD_FREQ: DISASTER_SCALE.hard.frequency,
+  DISASTER_EASY_SEV: DISASTER_SCALE.easy.severity,
+  DISASTER_HARD_SEV: DISASTER_SCALE.hard.severity,
   MINOR_COUNT: MINOR_NATIONS.length,
   CLASSICAL_MINOR_COUNT: CLASSICAL_MINORS.length,
 };
@@ -330,6 +336,26 @@ export function projectsTable(): TableSpec {
       String(b.cost),
       [b.needsProject ? esc(BUILDING_LIST.find((x) => x.id === b.needsProject)!.name) : '', b.requires ? `a ${esc(BUILDING_LIST.find((x) => x.id === b.requires)!.name)} in the city` : ''].filter(Boolean).join(', ') || '—',
       effects(b),
+    ]),
+  };
+}
+
+// ----------------------------------------------------------- disasters
+
+export function disastersTable(): TableSpec {
+  const pct = (p: number) => `${+(p * 100).toFixed(1)}%`;
+  return {
+    id: 't-disasters',
+    caption: 'Natural disasters. Chances are per turn on Normal; Easy and Hard scale them, and how hard each one strikes',
+    head: [{ label: 'Disaster' }, { label: 'Chance', num: true }, { label: 'Where' }, { label: 'Effect' }, { label: 'Protection' }],
+    rows: DISASTER_LIST.map((d) => [
+      `${d.icon} <b>${esc(d.name)}</b>`,
+      [pct(d.chance), d.chance],
+      esc(d.where),
+      esc(d.effect),
+      Object.entries(d.protection ?? {})
+        .map(([b, k]) => `${esc(BUILDING_LIST.find((x) => x.id === b)!.name)} <small class="muted">(×${k})</small>`)
+        .join(', ') || '—',
     ]),
   };
 }
