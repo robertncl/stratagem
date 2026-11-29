@@ -191,6 +191,12 @@ const LENGTH: Partial<Record<SfxId, number>> = {
   victory: 3,
   defeat: 3,
   found: 1.3,
+  plague: 2.4,
+  famine: 2,
+  flood: 1.8,
+  quake: 2,
+  eruption: 2.6,
+  storm: 2,
 };
 
 const SCORES: Record<SfxId, (v: Voice) => void> = {
@@ -400,6 +406,63 @@ const SCORES: Record<SfxId, (v: Voice) => void> = {
     for (const s of [0, 4, 7, 12]) end.brass(0, note(C4 + s), 1.3, 0.06);
     end.drum(0, 70, 0.5, 1);
     end.bell(0, note(C4 + 24), 1.6, 0.05);
+  },
+  plague: (v) => {
+    // a slow funeral toll over a low, minor drone
+    for (let i = 0; i < 3; i++) v.bell(i * 0.7, note(C4 - 5), 1.4, 0.07);
+    v.choir(0, [note(C4 - 12), note(C4 - 9), note(C4 - 5)], 2.3, 0.07);
+  },
+  famine: (v) => {
+    // a dry wind and a single toll
+    v.noise(0, 1.9, { type: 'bandpass', freq: 500, to: 900, q: 2, gain: 0.12, attack: 0.8 });
+    v.bell(0.5, note(C4 - 10), 1.5, 0.08);
+  },
+  flood: (v) => {
+    // rushing water, with bubbles rising through it
+    v.noise(0, 1.7, { type: 'bandpass', freq: 700, to: 300, q: 0.8, gain: 0.3, attack: 0.4 });
+    v.noise(0, 1.7, { freq: 300, gain: 0.2, attack: 0.5 });
+    for (let i = 0; i < 9; i++) {
+      const f = 300 + Math.random() * 500;
+      v.tone(0.2 + i * 0.15 + Math.random() * 0.05, f, 0.08, { to: f * 1.6, gain: 0.04 });
+    }
+  },
+  quake: (v) => {
+    // a deep rumble that shudders, and things falling
+    const t = v.t0;
+    const f = v.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 160;
+    const g = v.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.6, t + 0.25);
+    g.gain.setValueAtTime(0.6, t + 1.1);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.9);
+    const lfo = v.ctx.createOscillator();
+    const amt = v.ctx.createGain();
+    lfo.frequency.value = 9;
+    amt.gain.value = 0.25;
+    lfo.connect(amt).connect(g.gain);
+    const src = v.ctx.createBufferSource();
+    src.buffer = v.noiseBuf;
+    src.connect(f).connect(g).connect(v.out);
+    src.start(t, Math.random());
+    src.stop(t + 2);
+    lfo.start(t);
+    lfo.stop(t + 2);
+    v.tone(0, 45, 1.6, { to: 30, gain: 0.4, attack: 0.2 });
+    for (const at of [0.5, 0.75, 1.05, 1.2]) v.knock(at, 180 + Math.random() * 120, 0.2);
+  },
+  eruption: (v) => {
+    v.boom(0, 0.7, 1.4);
+    v.noise(0.3, 2.2, { freq: 250, to: 60, gain: 0.35, attack: 0.3 });
+    for (let i = 0; i < 10; i++) v.noise(0.4 + i * 0.16 + Math.random() * 0.1, 0.03, { type: 'highpass', freq: 2500, gain: 0.1 });
+  },
+  storm: (v) => {
+    // wind rising and falling, then a thunderclap
+    v.whoosh(0, 1.2, 400, 1500, 0.2);
+    v.whoosh(0.6, 1.2, 1200, 500, 0.18);
+    v.noise(0.7, 0.05, { type: 'highpass', freq: 1500, gain: 0.4 });
+    v.boom(0.72, 0.45, 1.2);
   },
   defeat: (v) => {
     const line: [number, number, number][] = [

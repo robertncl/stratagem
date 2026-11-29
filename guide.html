@@ -39,6 +39,7 @@
           <li><a href="#faith">Faith</a></li>
           <li><a href="#diplomacy">Diplomacy</a></li>
           <li><a href="#weapons">Super weapons</a></li>
+          <li><a href="#disasters">Natural disasters</a></li>
           <li><a href="#space">The space race</a></li>
           <li><a href="#victory">Victory &amp; score</a></li>
           <li><a href="#tips">Strategy tips</a></li>
@@ -78,7 +79,7 @@
               <thead><tr><th scope="col">Option</th><th scope="col">Effect</th></tr></thead>
               <tbody>
                 <tr><th scope="row">Start era</th><td><b>Medieval</b> (the default) starts in 1400 AD with the kingdoms of late medieval Europe. <b>Classical</b> starts in <span data-const="CLASSICAL_START">500 BC</span> with the powers of antiquity; see <a href="#classical">The classical start</a>. Each era has its own eight realms to choose from.</td></tr>
-                <tr><th scope="row">Difficulty</th><td>Changes only the computer players. <b>Easy</b>: AI cities make 85% of normal yields. <b>Hard</b>: they make 125%, each AI power starts with an extra Levy and Settler, and AIs are a little keener to attack you.</td></tr>
+                <tr><th scope="row">Difficulty</th><td>Changes the computer players and the world. <b>Easy</b>: AI cities make 85% of normal yields, and <a href="#disasters">natural disasters</a> come half as often and strike more lightly. <b>Hard</b>: AI cities make 125%, each AI power starts with an extra Levy and Settler, AIs are a little keener to attack you, and disasters come more often and strike harder.</td></tr>
                 <tr><th scope="row">Map</th><td><b>Known world</b> (the default) starts with the whole map charted. <b>Unexplored</b> hides everything you haven't seen yet.</td></tr>
                 <tr><th scope="row">Seed</th><td>Leave blank for a random game. Enter a number to get the same map and starting positions every time.</td></tr>
               </tbody>
@@ -334,6 +335,22 @@
           <p>A <b>Missile Shield</b> (Satellites) shoots down <span data-const="SHIELD_PCT">75</span>% of strikes aimed within <span data-const="SHIELD_RANGE">3</span> tiles of its city. Super weapons never fight, move or defend, and are lost if their city falls.</p>
           <h3>How the AI uses them</h3>
           <p>An AI develops the bomb once a rival has it or it's at war with a great power, and keeps up to two weapons. It launches at most once every <span data-const="AI_LAUNCH_COOLDOWN">5</span> turns, and only at great powers it has been fighting for a while. It never strikes where the blast would hit its own cities or drag in another great power, and it strikes more readily when it's losing. Build Missile Shields in your key cities once your rivals have the bomb.</p>
+        </section>
+
+        <section id="disasters" tabindex="-1">
+          <h2>Natural disasters</h2>
+          <p>From turn <span data-const="DISASTER_GRACE_TURNS">20</span>, plague, famine, floods, earthquakes, eruptions and storms can strike any realm, yours and the AIs' alike. Each city is struck by at most one disaster a turn. A disaster never destroys a city or leaves it below size 1, and only eruptions and storms kill units.</p>
+          <div data-table="disasters"></div>
+          <h3>Difficulty</h3>
+          <p>On <b>Easy</b>, disasters come <span data-const="DISASTER_EASY_FREQ">0.5</span>× as often as on Normal and strike <span data-const="DISASTER_EASY_SEV">0.6</span>× as hard. On <b>Hard</b>, they come <span data-const="DISASTER_HARD_FREQ">1.6</span>× as often and strike <span data-const="DISASTER_HARD_SEV">1.4</span>× as hard: more people die, more buildings fall, and floods and ash last longer. On Normal, a great power can expect one every 10 to 15 turns.</p>
+          <h3>On the map</h3>
+          <ul>
+            <li><b>Flooded</b> land is tinted blue with waves, and grows no food until the water drains.</li>
+            <li><b>Ash</b> is grey and speckled, and yields nothing until it clears.</li>
+            <li>Hover a tile to see how many turns are left, and whether it lies in earthquake country. Vesuvius and Etna are marked as active volcanoes.</li>
+            <li>When a disaster hits you, its sound plays and a message names it. Every disaster you can see is in the log.</li>
+          </ul>
+          <p class="note">Build an Aqueduct, and later a Hospital, in big cities to keep plague away, and a Granary against famine. Avoid settling at the foot of a volcano, and keep weak units off the open ocean.</p>
         </section>
 
         <section id="space" tabindex="-1">

@@ -9,6 +9,7 @@ import type { ReligionId } from '../core/data/religions';
 import {
   buildingsTable,
   CONSTANTS,
+  disastersTable,
   faithsTable,
   growthTable,
   minorsList,
@@ -34,6 +35,7 @@ const TABLES: Record<string, () => TableSpec> = {
   wonders: wondersTable,
   projects: projectsTable,
   faiths: () => faithsTable((r) => faithIcon(r as ReligionId, 22)),
+  disasters: disastersTable,
 };
 
 for (const el of document.querySelectorAll<HTMLElement>('[data-table]')) {

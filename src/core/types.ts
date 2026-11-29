@@ -98,7 +98,7 @@ export interface Relation {
   since: number;
 }
 
-export type LogKind = 'info' | 'combat' | 'war' | 'peace' | 'city' | 'tech' | 'wonder' | 'victory' | 'religion';
+export type LogKind = 'info' | 'combat' | 'war' | 'peace' | 'city' | 'tech' | 'wonder' | 'victory' | 'religion' | 'disaster';
 
 export interface LogEntry {
   turn: number;

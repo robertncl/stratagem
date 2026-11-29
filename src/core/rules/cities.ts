@@ -37,7 +37,8 @@ export function tileYield(g: Game, tile: number, city?: City): Yield {
     gold += r.gold;
   }
   if (t.river) gold += 1;
-  if (t.fallout) return { food: 0, prod: 0, gold: 0 };
+  if (t.fallout || t.hazard?.kind === 'ash') return { food: 0, prod: 0, gold: 0 };
+  if (t.hazard?.kind === 'flood') food = 0;
   if (def.water && city) for (const b of city.buildings) food += BUILDINGS[b].effects.waterFood ?? 0;
   return { food, prod, gold };
 }
