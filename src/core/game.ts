@@ -53,6 +53,8 @@ export class Game {
   private cityByTile = new Map<number, City>();
   private unitIndex = new Map<number, Unit>();
   private cityIndex = new Map<number, City>();
+  /** s.relations by `a * players + b`, both ways round (the same objects) */
+  private relCache: (Relation | undefined)[] = [];
   /** tiles currently visible to the human player (not serialised) */
   visible: Uint8Array;
   /** nuclear strikes since the UI last looked (not serialised) */
@@ -72,6 +74,7 @@ export class Game {
   // ---------------------------------------------------------------- caches
 
   rebuildCaches() {
+    this.relCache = [];
     this.byTile.clear();
     this.cityByTile.clear();
     this.unitIndex.clear();
@@ -172,9 +175,14 @@ export class Game {
   }
 
   relation(a: number, b: number): Relation {
+    // atWar() runs inside pathfinding, so skip building the string key where we can
+    const n = this.s.players.length;
+    let r = this.relCache[a * n + b];
+    if (r) return r;
     const k = this.relKey(a, b);
-    let r = this.s.relations[k];
+    r = this.s.relations[k];
     if (!r) r = this.s.relations[k] = { war: false, since: -100 };
+    this.relCache[a * n + b] = this.relCache[b * n + a] = r;
     return r;
   }
 

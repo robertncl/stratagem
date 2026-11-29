@@ -51,6 +51,8 @@ export class Baker {
     this.gl.setClearColor(0x000000, 0);
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = THREE.PCFShadowMap;
+    // the shadow map is rendered once per bake, not once per pass (see bake())
+    this.gl.shadowMap.autoUpdate = false;
 
     const hemi = new THREE.HemisphereLight(0xfff4e0, 0x3a3024, 1.55);
     hemi.layers.enableAll();
@@ -127,6 +129,8 @@ export class Baker {
     out.height = h;
     const ctx = out.getContext('2d')!;
 
+    // both passes see the same scene, so they share one shadow map
+    this.gl.shadowMap.needsUpdate = true;
     if (shadow) {
       cam.layers.set(0);
       this.gl.render(this.scene, cam);

@@ -157,6 +157,9 @@ export function findPath(g: Game, unit: Unit, target: number, opts: PathOptions 
   beginSearch(map.tiles.length);
   const s = search;
   const heap = new Heap();
+  // terrainAllowed(), looked up once rather than for every neighbour
+  const sail = g.hasTech(unit.owner, 'sailing');
+  const ocean = g.hasTech(unit.owner, 'navigation');
   const h = (t: number) => {
     const d = distance(map, t, target) - (opts.adjacent ? 1 : 0);
     return Math.max(0, Math.ceil(d / maxMoves) - 1) * 100;
@@ -178,7 +181,11 @@ export function findPath(g: Game, unit: Unit, target: number, opts: PathOptions 
     }
     if (++explored > maxNodes) break;
     for (const nb of neighbors(map, cur.tile)) {
-      const kind = enterKind(g, unit, nb);
+      const t = map.tiles[nb].t;
+      if (TERRAIN[t].water && !(t === 'ocean' ? ocean : sail)) continue;
+      // enterKind(), without the call for the common case of an empty tile
+      const city = g.cityAt(nb);
+      const kind = g.unitsAt(nb).length === 0 && (!city || city.owner === unit.owner) ? 'move' : enterKind(g, unit, nb);
       if (kind === null) continue;
       if (kind !== 'move' && nb !== target) continue; // only fight at the destination
       let turn = cur.turn;
