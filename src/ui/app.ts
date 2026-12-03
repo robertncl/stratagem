@@ -47,6 +47,23 @@ import { attackSound, disasterSound, moveSound, SfxId, turnCues } from './sfx/cu
 import { sfx } from './sfx/synth';
 import * as storage from './storage';
 import { Tutorial } from './tutorial';
+import { ico } from './hud/icons';
+
+/** Glyph on a notification, by the kind of event. */
+const NOTE_GLYPH: Record<LogEntry['kind'], string> = {
+  info: '✉',
+  combat: '⚔',
+  war: '⚑',
+  peace: '🕊',
+  city: '♜',
+  tech: '⚗',
+  wonder: '★',
+  victory: '♛',
+  religion: '☩',
+  disaster: '⚠',
+};
+/** At most this many notifications are shown. */
+const MAX_NOTES = 8;
 
 const FOCUS_LABEL: Record<CityFocus, string> = { balanced: 'Balanced', food: 'Food', production: 'Production', gold: 'Gold' };
 
@@ -77,6 +94,8 @@ export class App {
   private endPlayed = false;
   /** volcano tiles on this map, with their names */
   private volcanoes = new Map<number, string>();
+  /** events of the other realms' last turns, shown as notifications down the right edge */
+  private notes: LogEntry[] = [];
 
   // ------------------------------------------------------------ lifecycle
 
@@ -90,8 +109,10 @@ export class App {
     if (!this.renderer) {
       this.renderer = new Renderer(this.canvas, game);
       this.renderer.onNeedsRedraw = () => this.requestRender();
+      this.renderer.onModelsReady = () => this.refresh();
     } else this.renderer.setGame(game);
-    for (const id of ['topbar', 'log', 'corner']) $(id).hidden = false;
+    for (const id of ['topbar', 'tb-research', 'notes', 'log', 'corner']) $(id).hidden = false;
+    this.notes = [];
     this.renderer.resize();
     this.unsubscribe = game.onLog((e) => this.onLogEntry(e));
     if (!this.bound) this.bindInput();
@@ -272,6 +293,25 @@ export class App {
 
     $('btn-endturn').addEventListener('click', () => this.endTurnButton());
     $('tb-research').addEventListener('click', () => this.openTech());
+    $('btn-tech').addEventListener('click', () => this.openTech());
+    $('log-toggle').addEventListener('click', () => {
+      const collapsed = $('log').classList.toggle('collapsed');
+      $('log-toggle').setAttribute('aria-expanded', String(!collapsed));
+      if (!collapsed) this.renderLog();
+    });
+    $('notes').addEventListener('click', (e) => {
+      const i = (e.target as HTMLElement).closest<HTMLElement>('[data-note]')?.dataset.note;
+      if (i === undefined) return;
+      const note = this.notes[Number(i)];
+      if (note?.tile !== undefined) this.renderer.centerOn(note.tile);
+      this.dismissNote(note);
+    });
+    $('notes').addEventListener('contextmenu', (e) => {
+      const i = (e.target as HTMLElement).closest<HTMLElement>('[data-note]')?.dataset.note;
+      if (i === undefined) return;
+      e.preventDefault();
+      this.dismissNote(this.notes[Number(i)]);
+    });
     $('btn-diplomacy').addEventListener('click', () => this.openDiplomacy());
     $('btn-empire').addEventListener('click', () => this.openEmpire());
     $('btn-help').addEventListener('click', () => showHelp(this.game));
@@ -700,6 +740,7 @@ export class App {
     if (!this.game) return;
     this.renderer.invalidate();
     this.renderTopbar();
+    this.renderNotes();
     this.renderSelection();
     this.renderCityPanel();
     this.renderEndTurn();
@@ -740,16 +781,20 @@ export class App {
     const g = this.game;
     let gold = 0;
     let sci = 0;
+    let culture = 0;
+    let pop = 0;
     let upkeep = 0;
     for (const c of g.citiesOf(this.me)) {
       const y = computeCityYields(g, c);
       gold += y.gold;
       sci += y.sci;
+      culture += y.culture;
+      pop += c.pop;
       upkeep += c.buildings.reduce((s, b) => s + BUILDINGS[b].upkeep, 0);
     }
     const units = g.unitsOf(this.me).length;
     const unitUpkeep = Math.max(0, units - (3 + g.citiesOf(this.me).length));
-    return { gold, sci, upkeep: upkeep + unitUpkeep, net: gold - upkeep - unitUpkeep };
+    return { gold, sci, culture, pop, upkeep: upkeep + unitUpkeep, net: gold - upkeep - unitUpkeep };
   }
 
   private renderTopbar() {
@@ -757,20 +802,53 @@ export class App {
     const p = g.player(this.me);
     ($('tb-swatch') as HTMLElement).style.background = p.color;
     $('tb-nation').textContent = p.name;
-    $('tb-faith').innerHTML = p.religion ? `${faithIcon(p.religion, 16)}` : '';
+    $('tb-faith').innerHTML = p.religion ? `${faithIcon(p.religion, 16)} ${RELIGIONS[p.religion].name}` : '';
     $('tb-faith').title = p.religion ? `State religion: ${RELIGIONS[p.religion].name}` : '';
     const t = this.empireTotals();
-    $('tb-gold').innerHTML = `${p.gold} <span class="${t.net >= 0 ? 'pos' : 'neg'}">(${t.net >= 0 ? '+' : ''}${t.net})</span>`;
-    const r = p.research ? TECHS[p.research] : null;
-    const rc = r ? g.techCost(this.me, r.id) : 0;
-    const goal = p.researchGoal && p.researchGoal !== p.research ? ` <span class="muted">→ ${esc(TECHS[p.researchGoal].name)}</span>` : '';
-    $('tb-sci').innerHTML = r
-      ? `${esc(r.name)} ${Math.min(p.researchProgress, rc)}/${rc} <span class="muted">(+${t.sci}, ${t.sci > 0 ? Math.max(1, Math.ceil((rc - p.researchProgress) / t.sci)) : '∞'}t)</span>${goal}`
-      : g.availableTechs(this.me).length
-        ? `<span class="neg">Choose research</span> <span class="muted">(+${t.sci})</span>`
-        : 'All knowledge attained';
-    $('tb-research').classList.toggle('needed', !p.research && g.availableTechs(this.me).length > 0);
+    $('tb-sci').textContent = `+${t.sci}`;
+    $('tb-gold').innerHTML = `${p.gold} <span class="delta ${t.net >= 0 ? 'pos' : 'neg'}">(${t.net >= 0 ? '+' : ''}${t.net})</span>`;
+    $('tb-cult').textContent = `+${t.culture}`;
+    const cities = g.citiesOf(this.me).length;
+    $('tb-pop').textContent = `${cities} ${cities === 1 ? 'city' : 'cities'} · ${t.pop}`;
     $('tb-turn').innerHTML = `Turn ${g.s.turn}/${g.s.maxTurns} · <b>${formatYear(g.year())}</b>`;
+    this.renderResearchMeter(t.sci);
+  }
+
+  /** The ring in the top-left: what is being studied, and how far along. */
+  private renderResearchMeter(sci: number) {
+    const g = this.game;
+    const p = g.player(this.me);
+    const meter = $('tb-research');
+    const r = p.research ? TECHS[p.research] : null;
+    const needed = !r && g.availableTechs(this.me).length > 0;
+    let pct = 0;
+    let text: string;
+    if (r) {
+      const cost = g.techCost(this.me, r.id);
+      const done = Math.min(p.researchProgress, cost);
+      pct = (done / cost) * 100;
+      const turns = sci > 0 ? Math.max(1, Math.ceil((cost - p.researchProgress) / sci)) : null;
+      const goal = p.researchGoal && p.researchGoal !== p.research ? ` · → ${esc(TECHS[p.researchGoal].name)}` : '';
+      text = `<b>${esc(r.name)}</b><small>${turns === null ? 'No science' : `${turns} turn${turns === 1 ? '' : 's'}`} · ${done}/${cost}${goal}</small>`;
+    } else if (needed) text = `<b>Choose research</b><small>+${sci} science per turn</small>`;
+    else text = `<b>All knowledge attained</b><small>+${sci} science per turn</small>`;
+    meter.innerHTML = `<span class="rm-ring" style="--p:${pct.toFixed(1)}%">${ico('sci')}</span><span class="rm-text">${text}</span>`;
+    meter.classList.toggle('needed', needed);
+  }
+
+  // ------------------------------------------------------- notifications
+
+  private renderNotes() {
+    const el = $('notes');
+    el.innerHTML = this.notes
+      .map((e, i) => `<button class="note ${e.kind}" data-note="${i}" title="${esc(e.text)}${e.tile !== undefined ? ' (click to go there, right-click to dismiss)' : ' (click to dismiss)'}" aria-label="${esc(e.text)}">${NOTE_GLYPH[e.kind]}</button>`)
+      .join('');
+  }
+
+  private dismissNote(note: LogEntry | undefined) {
+    this.notes = this.notes.filter((n) => n !== note);
+    this.hideTooltip();
+    this.refresh();
   }
 
   private renderSelection() {
@@ -781,10 +859,11 @@ export class App {
       if (this.selTile >= 0 && this.cityPanel === null && g.isExplored(this.selTile)) {
         const t = g.map.tiles[this.selTile];
         const y = tileYield(g, this.selTile);
-        el.innerHTML = `<div class="sel-head"><h2>${TERRAIN[t.t].name}</h2></div>
-          <div class="stats"><span>Food <b>${y.food}</b></span><span>Prod <b>${y.prod}</b></span><span>Gold <b>${y.gold}</b></span>
-          ${t.res ? `<span>${RESOURCES[t.res].name}</span>` : ''}${t.river ? '<span>River</span>' : ''}
-          ${t.owner >= 0 ? `<span>${esc(g.player(t.owner).name)}</span>` : '<span>Unclaimed</span>'}</div>`;
+        const notes = [t.res ? RESOURCES[t.res].name : '', t.river ? 'River' : '', t.owner >= 0 ? esc(g.player(t.owner).name) : 'Unclaimed'].filter(Boolean).join(' · ');
+        el.innerHTML = `<div class="up-card"><div class="up-body tile">
+          <div class="up-name">${TERRAIN[t.t].name}</div>
+          <div class="up-stats"><span title="Food">${ico('food')} ${y.food}</span><span title="Production">${ico('prod')} ${y.prod}</span><span title="Gold">${ico('gold')} ${y.gold}</span></div>
+          <div class="up-desc">${notes}</div></div></div>`;
         el.hidden = false;
       } else el.hidden = true;
       return;
@@ -811,23 +890,36 @@ export class App {
     if (u.fortified || u.sleeping) actions.push(`<button data-act="wake">Wake</button>`);
     if (u.goto !== null) actions.push(`<button data-act="cancel">Cancel march</button>`);
     actions.push(`<button data-act="skip">Skip <kbd>Space</kbd></button>`);
-    actions.push(`<button data-act="disband">Disband</button>`);
+    actions.push(`<button data-act="disband">Disband <kbd>Del</kbd></button>`);
     if (city && city.owner === this.me) actions.push(`<button data-act="city">${esc(city.name)} →</button>`);
+    const img = this.renderer.unitPortrait(u.type, p.color);
+    const portrait = img ? `<img src="${img}" alt="">` : `<div class="token" style="background:${p.color};color:${textColorFor(p.color)}">${def.abbr}</div>`;
+    const hpColor = u.hp > 60 ? 'var(--good)' : u.hp > 30 ? '#e0b84a' : 'var(--bad)';
+    const stats = [
+      `<span title="Moves left">${ico('mov')} ${u.moves}<small>/${def.moves}</small></span>`,
+      def.cls !== 'civilian' ? `<span title="Attack strength">${ico('atk')} ${def.attack}</span><span title="Defence strength">${ico('def')} ${def.defense}</span>` : '',
+      def.ranged ? `<span title="Ranged strength, range ${def.range}">${ico('rng')} ${def.ranged} <small>range ${def.range}</small></span>` : '',
+    ].join('');
+    const hint = def.strike
+      ? this.aiming === u.id
+        ? `<b class="neg">Aiming:</b> click a tile within ${def.strike.range} tiles. Everything within ${def.strike.blast} tile${def.strike.blast > 1 ? 's' : ''} of it is destroyed.`
+        : `Waits in its city until launched, up to ${def.strike.range} tiles away.`
+      : u.type === 'missionary'
+        ? 'Right-click to move. Stand next to or inside a city of another faith, then preach.'
+        : `Right-click to move or attack.${isRanged(def) ? ' Ranged units strike from two tiles away.' : ''}`;
     el.innerHTML = `
-      <div class="sel-head">
-        <div class="token" style="background:${p.color};color:${textColorFor(p.color)}">${def.abbr}</div>
-        <div><h2>${def.name}${u.veteran ? ' ★' : ''}${u.religion ? ` ${faithIcon(u.religion, 16)}` : ''}</h2><div class="muted" style="font-size:12px">${u.religion ? `Preaches ${RELIGIONS[u.religion].name}. ` : ''}${esc(def.description)}</div></div>
-      </div>
-      <div class="stats">
-        ${def.cls !== 'civilian' ? `<span>Attack <b>${def.attack}</b></span><span>Defence <b>${def.defense}</b></span>` : ''}
-        ${def.ranged ? `<span>Ranged <b>${def.ranged}</b> (range ${def.range})</span>` : ''}
-        <span>Moves <b>${u.moves}/${def.moves}</b></span>
-        <span>HP <span class="hpbar"><i style="width:${u.hp}%;background:${u.hp > 60 ? 'var(--good)' : u.hp > 30 ? '#e0b84a' : 'var(--bad)'}"></i></span> <b>${u.hp}</b></span>
-        ${status ? `<span><b>${status}</b></span>` : ''}
-      </div>
-      <div class="actions">${actions.join('')}</div>
-      ${stack.length > 1 ? `<div class="stack">${stack.map((x) => `<button data-unit="${x.id}" class="${x.id === u.id ? 'on' : ''}">${UNITS[x.type].abbr} ${x.hp < 100 ? x.hp : ''}${x.moves > 0 ? '' : ' ·'}</button>`).join('')}</div>` : ''}
-      <div class="hint">${def.strike ? (this.aiming === u.id ? `<b class="neg">Aiming:</b> click a tile within ${def.strike.range} tiles. Everything within ${def.strike.blast} tile${def.strike.blast > 1 ? 's' : ''} of it is destroyed.` : `Waits in its city until launched, up to ${def.strike.range} tiles away.`) : u.type === 'missionary' ? 'Right-click to move. Stand next to or inside a city of another faith, then preach.' : `Right-click to move or attack. ${isRanged(def) ? 'Ranged units strike from two tiles away.' : ''}`}</div>`;
+      <div class="up-actions">${actions.join('')}</div>
+      <div class="up-card">
+        <div class="up-portrait" style="--team:${p.color}">${portrait}</div>
+        <div class="up-body">
+          <div class="up-name">${def.name}${u.veteran ? ' <span title="Veteran">★</span>' : ''}${u.religion ? ` ${faithIcon(u.religion, 16)}` : ''}${status ? `<span class="status">${status}</span>` : ''}</div>
+          <div class="up-stats">${stats}</div>
+          <div class="up-hp" title="Health">${ico('hp')}<span class="hpbar"><i style="width:${u.hp}%;background:${hpColor}"></i></span><b>${u.hp}</b></div>
+          <div class="up-desc">${u.religion ? `Preaches ${RELIGIONS[u.religion].name}. ` : ''}${esc(def.description)}</div>
+          ${stack.length > 1 ? `<div class="stack">${stack.map((x) => `<button data-unit="${x.id}" class="${x.id === u.id ? 'on' : ''}">${UNITS[x.type].abbr} ${x.hp < 100 ? x.hp : ''}${x.moves > 0 ? '' : ' ·'}</button>`).join('')}</div>` : ''}
+          <div class="hint">${hint}</div>
+        </div>
+      </div>`;
     el.hidden = false;
   }
 
@@ -883,7 +975,7 @@ export class App {
     if (city.owner !== this.me) {
       const defenders = g.visible[city.tile] ? g.unitsAt(city.tile).length : '?';
       el.innerHTML = `
-        <div class="cp-head"><h2>${esc(city.name)}<div class="sub"><span class="swatch" style="background:${owner.color}"></span> ${esc(owner.name)}</div></h2>
+        <div class="cp-head"><span class="cp-pop" title="Population">${city.pop}</span><h2>${esc(city.name)}<div class="sub"><span class="swatch" style="background:${owner.color}"></span> ${esc(owner.name)}</div></h2>
         <button class="close" data-act="close" aria-label="Close">✕</button></div>
         <div class="cp-body">
           <p>Size <b>${city.pop}</b>${city.isCapital ? ' · Capital' : ''} · defenders: <b>${defenders}</b></p>
@@ -918,7 +1010,7 @@ export class App {
     const projects = items.filter((b) => b.kind === 'building' && BUILDINGS[b.id].project);
     const wealth = items.filter((b) => b.kind === 'wealth');
     el.innerHTML = `
-      <div class="cp-head"><h2>${city.isCapital ? '★ ' : ''}${esc(city.name)}<div class="sub">Size ${city.pop} · founded ${formatYear(g.year(city.founded))}${city.unrest ? ` · <span class="neg">unrest ${city.unrest} turns</span>` : ''}</div></h2>
+      <div class="cp-head"><span class="cp-pop" title="Population">${city.pop}</span><h2>${city.isCapital ? '★ ' : ''}${esc(city.name)}<div class="sub">Size ${city.pop} · founded ${formatYear(g.year(city.founded))}${city.unrest ? ` · <span class="neg">unrest ${city.unrest} turns</span>` : ''}</div></h2>
       <button class="close" data-act="close" aria-label="Close">✕</button></div>
       <div class="cp-body">
         <div class="yields">
@@ -1069,6 +1161,7 @@ export class App {
     this.renderLog();
     const struck = this.showBlasts();
     const cues = turnCues(this.turnEvents, { me: this.me, isMinor: (p) => g.player(p).isMinor, gunpowder: g.player(this.me).techs.includes('gunpowder') });
+    this.notes = this.turnEvents.filter((e) => this.relevant(e) && (e.kind !== 'info' || e.players.includes(this.me))).slice(-MAX_NOTES).reverse();
     this.turnEvents = [];
     const disaster = this.showDisasters();
     if (this.checkWinner()) return;
@@ -1267,8 +1360,8 @@ export class App {
     $('log-list').innerHTML = entries
       .map((e) => `<li class="${e.kind}" ${e.tile !== undefined ? `data-tile="${e.tile}"` : ''}><span class="t">${shortYear(this.game.year(e.turn))}</span>${esc(e.text)}</li>`)
       .join('');
-    const log = $('log');
-    log.scrollTop = log.scrollHeight;
+    const list = $('log-list');
+    list.scrollTop = list.scrollHeight;
   }
 
   /** Turn sound effects on or off. */
@@ -1281,7 +1374,10 @@ export class App {
 
   private renderSoundButton() {
     const b = $('btn-sound');
-    b.textContent = sfx.enabled ? '🔊' : '🔇';
+    const waves = sfx.enabled
+      ? '<path d="M16 8.5a5 5 0 0 1 0 7M18.6 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
+      : '<path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5h4l5-4.5v14l-5-4.5H3z" fill="currentColor"/>${waves}</svg>`;
     b.setAttribute('aria-pressed', String(sfx.enabled));
     b.title = sfx.enabled ? 'Sound on — click to mute (M)' : 'Sound off — click to unmute (M)';
   }

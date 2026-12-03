@@ -12,30 +12,44 @@
       <canvas id="map" aria-label="Game map" tabindex="0"></canvas>
 
       <header id="topbar" hidden>
-        <div class="tb-nation"><span class="swatch" id="tb-swatch"></span><span id="tb-nation"></span><span id="tb-faith"></span></div>
-        <div class="tb-stat" title="Treasury"><span class="ico gold"></span><span id="tb-gold"></span></div>
-        <button class="tb-stat tb-research" id="tb-research" title="Research (T)"><span class="ico sci"></span><span id="tb-sci"></span></button>
-        <div class="tb-stat" id="tb-turn"></div>
+        <div class="tb-yields">
+          <div class="tb-stat sci" title="Science per turn"><span class="ico sci"></span><span id="tb-sci"></span></div>
+          <div class="tb-stat gold" title="Treasury, and income per turn after upkeep"><span class="ico gold"></span><span id="tb-gold"></span></div>
+          <div class="tb-stat cult" title="Culture per turn"><span class="ico cult"></span><span id="tb-cult"></span></div>
+          <div class="tb-stat pop" title="Cities and citizens"><span class="ico pop"></span><span id="tb-pop"></span></div>
+          <div class="tb-stat relig" id="tb-faith"></div>
+        </div>
         <div class="tb-spacer"></div>
-        <button id="btn-diplomacy" title="Diplomacy (D)">Diplomacy</button>
-        <button id="btn-empire" title="Empire overview (E)">Empire</button>
-        <button id="btn-help" title="Help (H)">Help</button>
-        <button id="btn-sound" aria-label="Sound effects"></button>
-        <button id="btn-menu" title="Menu (Esc)">Menu</button>
+        <div class="tb-nation"><span class="swatch" id="tb-swatch"></span><span id="tb-nation"></span></div>
+        <div class="tb-turn" id="tb-turn"></div>
+        <nav class="tb-menu" aria-label="Game screens">
+          <button id="btn-tech" title="Research (T)">Research</button>
+          <button id="btn-diplomacy" title="Diplomacy (D)">Diplomacy</button>
+          <button id="btn-empire" title="Empire overview (E)">Empire</button>
+          <button id="btn-help" title="Help (H)">Help</button>
+          <button id="btn-sound" aria-label="Sound effects"></button>
+          <button id="btn-menu" title="Menu (Esc)">Menu</button>
+        </nav>
       </header>
 
-      <section id="log" hidden aria-label="Event log"><ol id="log-list"></ol></section>
+      <button id="tb-research" class="research-meter" hidden title="Research (T)"></button>
+      <aside id="notes" hidden aria-label="Notifications"></aside>
+
+      <section id="log" hidden aria-label="Event log">
+        <button id="log-toggle" class="log-head" aria-expanded="true">Chronicle</button>
+        <ol id="log-list"></ol>
+      </section>
       <section id="selection" hidden aria-live="polite"></section>
       <aside id="coach" hidden aria-live="polite" aria-label="Tutorial"></aside>
       <aside id="city-panel" hidden></aside>
 
       <div id="corner" hidden>
-        <canvas id="minimap" aria-label="Minimap"></canvas>
-        <button id="btn-endturn" class="primary">End Turn</button>
+        <button id="btn-endturn" class="endturn">Next Turn</button>
+        <div class="minimap-frame"><canvas id="minimap" aria-label="Minimap"></canvas></div>
       </div>
 
       <div id="tooltip" hidden></div>
-      <div id="busy" hidden><div class="busy-box">The courts of Europe deliberate…</div></div>
+      <div id="busy" hidden><div class="busy-box"><span class="busy-spin" aria-hidden="true"></span>The courts of Europe deliberate…</div></div>
       <div id="toast" hidden></div>
     </div>
 

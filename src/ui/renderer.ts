@@ -231,9 +231,13 @@ export class Renderer {
         this.models = m;
         this.terrainVersion++;
         this.onNeedsRedraw?.();
+        this.onModelsReady?.();
       })
       .catch((e) => console.warn('3D models unavailable, using flat tokens', e));
   }
+
+  /** called once the 3D models have loaded, so portraits can be drawn */
+  onModelsReady?: () => void;
 
   /**
    * Game state may have changed: redraw borders, fog and exploration where
@@ -2112,6 +2116,28 @@ export class Renderer {
       ctx.fillText('z', x - 12, by - 2);
     }
     return true;
+  }
+
+  // ============================================================ portraits
+
+  private portraits = new Map<string, string>();
+
+  /** A unit's 3D model as an image URL, for the unit panel; null until the models have loaded. */
+  unitPortrait(type: string, color: string): string | null {
+    const key = `${type}|${color}`;
+    const hit = this.portraits.get(key);
+    if (hit) return hit;
+    if (!this.models) return null;
+    try {
+      const sprite = this.models.unitSprite(type, color, false, 3, true).sprite;
+      if (!sprite) return null;
+      const url = sprite.canvas.toDataURL();
+      this.portraits.set(key, url);
+      return url;
+    } catch (e) {
+      console.warn('unit portrait failed', e);
+      return null;
+    }
   }
 
   // ============================================================== minimap
