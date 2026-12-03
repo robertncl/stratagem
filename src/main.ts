@@ -2,8 +2,10 @@ import './ui/styles.css';
 import { createGame } from './core/setup';
 import { App } from './ui/app';
 import { installDialogFallbacks } from './ui/dialogs';
+import { installIcons } from './ui/hud/icons';
 import { TUTORIAL } from './ui/tutorial';
 
+installIcons();
 installDialogFallbacks();
 
 const app = new App();
