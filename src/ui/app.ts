@@ -45,6 +45,8 @@ import {
 import { CityTileInfo, Renderer, START_ZOOM, textColorFor } from './renderer';
 import { attackSound, disasterSound, moveSound, SfxId, turnCues } from './sfx/cues';
 import { sfx } from './sfx/synth';
+import { music } from './music/player';
+import { styleForEra } from './music/score';
 import * as storage from './storage';
 import { Tutorial } from './tutorial';
 import { ico } from './hud/icons';
@@ -167,6 +169,7 @@ export class App {
           if (this.game && storage.save(this.game, key)) this.toast('Game saved.');
         },
         resume: () => this.refresh(),
+        audio: () => this.renderSoundButton(),
       },
       !!this.game && !this.game.s.winner,
     );
@@ -283,12 +286,12 @@ export class App {
       this.requestRender();
     });
     window.addEventListener('keydown', (e) => this.onKey(e));
-    // audio may only start after a gesture; every button clicks
-    for (const ev of ['pointerdown', 'keydown'] as const) window.addEventListener(ev, () => sfx.unlock(), { capture: true });
+    // every button clicks
     document.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).closest('button:not(:disabled)')) sfx.play('click');
     });
     $('btn-sound').addEventListener('click', () => this.toggleSound());
+    $('btn-music').addEventListener('click', () => this.toggleMusic());
     this.renderSoundButton();
 
     $('btn-endturn').addEventListener('click', () => this.endTurnButton());
@@ -407,6 +410,9 @@ export class App {
         break;
       case 'm':
         this.toggleSound();
+        break;
+      case 'M':
+        this.toggleMusic();
         break;
       case 'Escape':
         if (this.aiming !== null) this.aiming = null;
@@ -746,6 +752,18 @@ export class App {
     this.renderEndTurn();
     this.requestRender();
     this.tutorial?.update();
+    this.updateMusic();
+  }
+
+  /** The soundtrack follows the player's era, and turns darker at war. */
+  private updateMusic() {
+    const g = this.game;
+    if (g.s.winner) return music.setScene({ kind: 'menu' });
+    const p = g.player(this.me);
+    // a game that opens in 1400 is already in the Middle Ages, whatever its oldest techs
+    const era = p.techs.reduce((m, t) => Math.max(m, TECHS[t]?.era ?? 0), g.startEra === 'medieval' ? 3 : 1);
+    const war = g.s.players.some((o) => o.alive && o.id !== this.me && g.atWar(this.me, o.id));
+    music.setScene({ kind: 'game', style: styleForEra(era), mood: war ? 'war' : 'peace' });
   }
 
   /** Tiles of the open city (if it is ours), for the worked-tile overlay. */
@@ -1372,7 +1390,18 @@ export class App {
     this.toast(sfx.enabled ? 'Sound on.' : 'Sound off.', 1500);
   }
 
-  private renderSoundButton() {
+  /** Turn the soundtrack on or off. */
+  private toggleMusic() {
+    music.setEnabled(!music.enabled);
+    this.renderSoundButton();
+    this.toast(music.enabled ? 'Music on.' : 'Music off.', 1500);
+  }
+
+  renderSoundButton() {
+    const m = $('btn-music');
+    m.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5a3 3 0 1 1-2-2.8V5l11-2v11.5a3 3 0 1 1-2-2.8V6.6l-7 1.3z" fill="currentColor"/>${music.enabled ? '' : '<path d="M3 3l18 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'}</svg>`;
+    m.setAttribute('aria-pressed', String(music.enabled));
+    m.title = music.enabled ? 'Music on — click to mute (Shift+M)' : 'Music off — click to play (Shift+M)';
     const b = $('btn-sound');
     const waves = sfx.enabled
       ? '<path d="M16 8.5a5 5 0 0 1 0 7M18.6 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'

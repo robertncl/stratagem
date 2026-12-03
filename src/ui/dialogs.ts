@@ -17,6 +17,8 @@ import { faithIcon } from './render/faith';
 import { leaderPortrait } from './render/portraits';
 import { TECHS } from '../core/data/techs';
 import { DISSENT_PROD_PCT, HOLY_CITY, RELIGION_LIST, RELIGIONS } from '../core/data/religions';
+import { music } from './music/player';
+import { sfx } from './sfx/synth';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -91,6 +93,8 @@ export interface MenuHandlers {
   load(key: string): void;
   save(key: string): void;
   resume(): void;
+  /** the audio settings changed */
+  audio(): void;
 }
 
 export function showMainMenu(h: MenuHandlers, inGame: boolean) {
@@ -104,6 +108,7 @@ export function showMainMenu(h: MenuHandlers, inGame: boolean) {
       <button data-act="tutorial">Tutorial <small class="muted">· learn to play as France</small></button>
       <button data-act="loadmenu">Load Game</button>
       ${inGame ? `<button data-act="savemenu">Save Game</button>` : ''}
+      <button data-act="options">Options</button>
       <a class="menu-link" href="guide.html" target="_blank" rel="noopener">Game Guide ↗</a>
     </div>`;
   const startTutorial = () => {
@@ -123,8 +128,42 @@ export function showMainMenu(h: MenuHandlers, inGame: boolean) {
     }
     else if (act === 'loadmenu') showSlots(h, 'load', inGame);
     else if (act === 'savemenu') showSlots(h, 'save', inGame);
+    else if (act === 'options') showOptions(h, inGame);
   };
   openDialog('dlg-menu');
+}
+
+/** Audio options: music and sound effects, each with a switch and a volume. */
+function showOptions(h: MenuHandlers, inGame: boolean) {
+  const body = $('menu-body');
+  const row = (id: string, label: string, on: boolean, vol: number, hint: string) => `
+    <div class="opt-row">
+      <label class="opt-switch"><input type="checkbox" id="${id}-on" ${on ? 'checked' : ''}> ${label}</label>
+      <input type="range" id="${id}-vol" min="0" max="100" value="${Math.round(vol * 100)}" aria-label="${label} volume">
+      <small class="muted">${hint}</small>
+    </div>`;
+  body.innerHTML = `
+    <h2 class="menu-sub">Options</h2>
+    <div class="opt-list">
+      ${row('opt-music', 'Music', music.enabled, music.volume, 'An orchestral score written as you play, in the style of your era; darker in wartime. <kbd>Shift</kbd>+<kbd>M</kbd>')}
+      ${row('opt-sfx', 'Sound effects', sfx.enabled, sfx.volume, 'Units, battles and events. <kbd>M</kbd>')}
+    </div>
+    <div class="row-end"><button data-act="back">Back</button></div>`;
+  const bind = (id: string, set: (on: boolean) => void, vol: (v: number) => void) => {
+    (document.getElementById(`${id}-on`) as HTMLInputElement).onchange = (e) => {
+      set((e.target as HTMLInputElement).checked);
+      h.audio();
+    };
+    (document.getElementById(`${id}-vol`) as HTMLInputElement).oninput = (e) => vol(Number((e.target as HTMLInputElement).value) / 100);
+  };
+  bind('opt-music', (on) => music.setEnabled(on), (v) => music.setVolume(v));
+  bind('opt-sfx', (on) => sfx.setEnabled(on), (v) => {
+    sfx.setVolume(v);
+    sfx.play('select');
+  });
+  body.onclick = (e) => {
+    if ((e.target as HTMLElement).closest('[data-act="back"]')) showMainMenu(h, inGame);
+  };
 }
 
 function showSlots(h: MenuHandlers, mode: 'load' | 'save', inGame: boolean) {
@@ -441,7 +480,7 @@ export function showHelp(g?: Game) {
       <li><b>Drag</b> to pan, <b>wheel</b> or <kbd>+</kbd>/<kbd>−</kbd> to zoom, arrow keys to scroll.</li>
       <li><kbd>Space</kbd>/<kbd>N</kbd> next unit · <kbd>F</kbd> fortify · <kbd>S</kbd> sleep · <kbd>B</kbd> found city · <kbd>P</kbd> preach · <kbd>L</kbd> launch · <kbd>C</kbd> centre · <kbd>Del</kbd> disband</li>
       <li>Click the minimap or a log entry to jump there.</li>
-      <li><kbd>Enter</kbd> end turn · <kbd>T</kbd> research · <kbd>D</kbd> diplomacy · <kbd>E</kbd> empire · <kbd>M</kbd> sound on/off · <kbd>Esc</kbd> deselect / menu</li>
+      <li><kbd>Enter</kbd> end turn · <kbd>T</kbd> research · <kbd>D</kbd> diplomacy · <kbd>E</kbd> empire · <kbd>M</kbd> sound on/off · <kbd>Shift</kbd>+<kbd>M</kbd> music on/off · <kbd>Esc</kbd> deselect / menu</li>
     </ul></div>
     <div><h2>Expand &amp; exploit</h2><ul>
       <li>Settlers found cities (3+ tiles apart, not in foreign land). New cities take the name of the nearest real town.</li>
