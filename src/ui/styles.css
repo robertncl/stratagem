@@ -158,8 +158,8 @@ kbd {
   text-transform: uppercase;
   border-radius: 2px;
 }
-#btn-sound { padding: 2px 6px; line-height: 0; }
-#btn-sound svg { width: 17px; height: 17px; }
+#btn-sound, #btn-music { padding: 2px 6px; line-height: 0; }
+#btn-sound svg, #btn-music svg { width: 17px; height: 17px; }
 
 /* ----------------------------------------- top-left: the research meter */
 
@@ -827,3 +827,11 @@ table.grid tr[data-city]:hover td { background: rgb(255 255 255 / 0.05); }
   .tech-tree { grid-auto-columns: minmax(70vw, 1fr); }
 }
 .endturn.tut-glow, .endturn.primary.tut-glow { animation: tutglow 1.3s ease-in-out infinite; }
+
+/* Options: audio */
+.menu-sub { text-align: center; font: 600 16px var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold-bright); margin: 4px 0 12px; }
+.opt-list { display: grid; gap: 14px; max-width: 460px; margin: 0 auto; }
+.opt-row { display: grid; grid-template-columns: 190px 1fr; gap: 4px 14px; align-items: center; }
+.opt-row small { grid-column: 1 / -1; font-size: 12px; }
+.opt-switch { display: flex; align-items: center; gap: 8px; white-space: nowrap; font: 600 13px var(--display); letter-spacing: 0.08em; text-transform: uppercase; }
+.opt-row input[type='checkbox'], .opt-row input[type='range'] { accent-color: var(--gold); }

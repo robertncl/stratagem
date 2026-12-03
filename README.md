@@ -78,6 +78,7 @@ npm run preview    # serves dist/ at http://localhost:4173
   You are eliminated, and lose, when your last city falls. Units alone don't keep you in the game.
 - **Interface.** Dark slate panels in bronze frames. A resource ribbon runs along the top (science, gold, culture, cities and citizens, state religion, the turn and year, and the screens). The research ring is in the top-left, notifications of the other realms' turns run down the right edge, the unit panel with the unit's portrait sits in the bottom-left, and the turn button, minimap and chronicle (the event log) are in the bottom-right.
 - **Sound.** Every action and event has its own sound effect, synthesized in the browser as it plays (there are no audio files). Units march, gallop, row or rumble as they move, and fight with blades, arrows, catapults, muskets, cannon, machine guns or rockets by type. Founding and capturing cities, discoveries, wonders, war, peace, conversions and nuclear strikes each have a cue. After a turn, the three most important events of the other realms' turns play in order, or a bell if nothing happened. Mute with the speaker button in the top bar or `M`. The setting is kept in `localStorage`.
+- **Music.** An original orchestral score, composed in the browser as you play (there are no audio files here either). Each piece is written from a seed: an introduction, a theme, a contrasting middle, the theme again more fully scored, and a coda, in a mode and with instruments that suit your era. Antiquity has flute, lyre, choir and a drone. The Middle Ages bring recorder, lute and frame drum, the Renaissance strings and harpsichord, the Industrial era romantic strings and horns, the modern eras piano, and the Space Age bells and choir. At war the music turns minor and faster, with timpani and drums. The main menu has its own theme. Pieces rest between each other, as in a concert. Toggle music with the note button in the top bar or `Shift`+`M`. **Options** in the menu sets the music and effects volumes separately; the settings are kept in `localStorage`.
 - **Saves.** The game autosaves each time you end a turn. The menu has **Continue** (the autosave) and three manual save slots. Saves are kept in the browser's `localStorage` under keys starting with `stratagem:`, so they stay with that browser and site.
 
 ### Controls
@@ -97,7 +98,8 @@ npm run preview    # serves dist/ at http://localhost:4173
 | `Del` / `Backspace` | Disband |
 | `Enter` | End turn |
 | `T` / `D` / `E` / `H` (or `?`) | Research / diplomacy / empire / help |
-| `M` | Sound on / off |
+| `M` | Sound effects on / off |
+| `Shift`+`M` | Music on / off |
 | `Esc` | Close the city panel, then deselect, then open the menu |
 
 ## Development
@@ -127,6 +129,7 @@ src/core/            pure game logic: no DOM, runs headless
 src/ui/
   app.ts             App: input, HUD, selection, city panel, turn flow
   sfx/               sound effects: which cue goes with what (cues.ts), Web Audio synthesis (synth.ts)
+  music/             the soundtrack: composer (score.ts), synthesized orchestra (instruments.ts), player (player.ts)
   renderer.ts        canvas map and minimap drawing
   hud/icons.ts       SVG yield and stat icons for the HUD
   render/            terrain textures, flat icons, faith badges, leader portraits

@@ -514,6 +514,11 @@ export class Sfx {
     }
   }
 
+  /** The page's audio context, once a gesture has created it (the music shares it). */
+  get audioContext(): AudioContext | null {
+    return this.ctx;
+  }
+
   /** Browsers only allow audio after a user gesture: call this from one. */
   unlock() {
     const ctx = this.context();
