@@ -83,6 +83,10 @@ export class App {
   private attackable = new Set<number>();
   private frame = 0;
   private busy = false;
+  /** the end-of-turn autosave, waiting for the browser to be idle */
+  private autosave: (() => void) | null = null;
+  /** the log entries the event log is showing */
+  private logShown: LogEntry[] = [];
   private unsubscribe: (() => void) | null = null;
   private toastTimer = 0;
   private researchPrompted = -1;
@@ -102,6 +106,7 @@ export class App {
   // ------------------------------------------------------------ lifecycle
 
   start(game: Game, opts: { tutorial?: boolean } = {}) {
+    this.flushAutosave();
     this.tutorial?.close(false);
     this.unsubscribe?.();
     this.game = game;
@@ -155,6 +160,8 @@ export class App {
   }
 
   menu() {
+    // the menu offers to continue from the autosave, so it must be written
+    this.flushAutosave();
     showMainMenu(
       {
         newGame: (nation, difficulty, seed, reveal, era) => this.onNewGame?.(nation, difficulty, seed, reveal, era),
@@ -1158,6 +1165,7 @@ export class App {
 
   endTurn() {
     if (this.busy || this.game.s.winner) return;
+    this.flushAutosave();
     this.busy = true;
     this.turnEvents = [];
     $('busy').hidden = false;
@@ -1169,9 +1177,35 @@ export class App {
         this.busy = false;
         $('busy').hidden = true;
       }
-      storage.save(this.game, storage.AUTOSAVE);
+      this.scheduleAutosave();
       this.afterTurn();
     }, 30);
+  }
+
+  /**
+   * Autosave once the new turn is on screen: writing half a megabyte of JSON
+   * to localStorage is slower than the other realms' turns, and the player
+   * shouldn't wait for it.
+   */
+  private scheduleAutosave() {
+    this.flushAutosave();
+    const game = this.game;
+    let handle = 0;
+    const idle = typeof window.requestIdleCallback === 'function';
+    const run = () => {
+      if (this.autosave !== run) return;
+      this.autosave = null;
+      if (idle) window.cancelIdleCallback(handle);
+      else window.clearTimeout(handle);
+      storage.save(game, storage.AUTOSAVE);
+    };
+    this.autosave = run;
+    handle = idle ? window.requestIdleCallback(run, { timeout: 1500 }) : window.setTimeout(run, 100);
+  }
+
+  /** Write a waiting autosave now: before another turn, a new game, or the page going away. */
+  flushAutosave() {
+    this.autosave?.();
   }
 
   private async afterTurn() {
@@ -1374,12 +1408,18 @@ export class App {
   }
 
   private renderLog() {
+    // a collapsed log is drawn when it is opened
+    if ($('log').classList.contains('collapsed')) return;
     const entries = this.game.s.log.filter((e) => this.relevant(e)).slice(-60);
+    // unchanged: skip rebuilding the list, and the forced layout of scrolling it
+    if (entries.length === this.logShown.length && entries.every((e, i) => e === this.logShown[i])) return;
+    this.logShown = entries;
     $('log-list').innerHTML = entries
       .map((e) => `<li class="${e.kind}" ${e.tile !== undefined ? `data-tile="${e.tile}"` : ''}><span class="t">${shortYear(this.game.year(e.turn))}</span>${esc(e.text)}</li>`)
       .join('');
+    // scroll to the newest at the next frame, with its layout, rather than forcing one now
     const list = $('log-list');
-    list.scrollTop = list.scrollHeight;
+    requestAnimationFrame(() => (list.scrollTop = list.scrollHeight));
   }
 
   /** Turn sound effects on or off. */

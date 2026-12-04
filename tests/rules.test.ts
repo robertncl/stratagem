@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/core/setup';
 import { Game } from '../src/core/game';
-import { findPath } from '../src/core/rules/movement';
+import { findPath, moveCost, stepCost } from '../src/core/rules/movement';
 import { computeCityYields, availableBuilds, chooseWorkedTiles, focusWeights, tileYield } from '../src/core/rules/cities';
 import { neighbors, distance } from '../src/core/hex';
 import { lonLatToTile, nearestLandTile } from '../src/core/map/mapgen';
@@ -56,6 +56,20 @@ describe('movement', () => {
     expect(findPath(g, levy, nearLondon)).toBeNull();
     g.player(fr).techs.push('sailing');
     expect(findPath(g, levy, nearLondon)).not.toBeNull();
+  });
+
+  it("prices each step in the pathfinder exactly as moveCost() does", () => {
+    for (const era of ['medieval', 'classical'] as const) {
+      const g = createGame({ seed: 11, humanNation: null, era });
+      const units = [g.s.units.find((u) => u.type === 'scout')!, g.s.units.find((u) => u.type !== 'scout' && u.type !== 'settler')!];
+      for (const u of units) {
+        const fast = stepCost(g, u);
+        const wrong: string[] = [];
+        for (let t = 0; t < g.map.tiles.length; t++)
+          for (const n of neighbors(g.map, t)) if (fast(t, n) !== moveCost(g, u, t, n)) wrong.push(`${u.type} ${t}→${n}`);
+        expect(wrong, era).toEqual([]);
+      }
+    }
   });
 
   it('moves units and spends movement', () => {
