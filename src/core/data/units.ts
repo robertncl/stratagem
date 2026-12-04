@@ -1,3 +1,4 @@
+import type { ResourceId } from './terrain';
 /** missile: a super weapon that never fights, moves or defends; it is launched (see rules/nuclear.ts) */
 export type UnitClass = 'civilian' | 'recon' | 'melee' | 'ranged' | 'mounted' | 'siege' | 'missile';
 
@@ -22,6 +23,8 @@ export interface UnitDef {
   vsCity?: number;
   /** unit ids this one replaces in build lists */
   replaces?: string[];
+  /** strategic resource the realm must hold within its borders to train it */
+  needs?: ResourceId;
   /** national project the realm must have finished to build it */
   needsProject?: string;
   /** super weapons: how far they can be launched, and the radius of the blast */
@@ -38,23 +41,23 @@ const list: UnitDef[] = [
   { id: 'levy', name: 'Levy', abbr: 'Lv', cls: 'melee', cost: 18, attack: 5, defense: 6, moves: 2, sight: 2, description: 'Peasant militia. Cheap, weak.' },
   { id: 'spearman', name: 'Spearman', abbr: 'Sp', cls: 'melee', cost: 26, attack: 6, defense: 9, moves: 2, sight: 2, tech: 'bronzeWorking', vsMounted: 1, replaces: ['levy'], description: 'Solid defender, +100% vs mounted.' },
   { id: 'archer', name: 'Archer', abbr: 'Ar', cls: 'ranged', cost: 28, attack: 3, defense: 5, ranged: 7, range: 2, moves: 2, sight: 2, tech: 'archery', description: 'Shoots 2 tiles without retaliation.' },
-  { id: 'horseman', name: 'Horseman', abbr: 'Ho', cls: 'mounted', cost: 32, attack: 9, defense: 5, moves: 3, sight: 2, tech: 'horsebackRiding', replaces: ['warChariot'], description: 'Fast raider.' },
-  { id: 'warChariot', name: 'War Chariot', abbr: 'WC', cls: 'mounted', cost: 24, attack: 7, defense: 4, moves: 2, sight: 2, tech: 'theWheel', classical: true, description: 'A two-horse chariot with a driver and a spearman: the first shock troops.' },
-  { id: 'swordsman', name: 'Swordsman', abbr: 'Sw', cls: 'melee', cost: 36, attack: 11, defense: 8, moves: 2, sight: 2, tech: 'ironWorking', description: 'Strong attacking infantry.' },
-  { id: 'legion', name: 'Legion', abbr: 'Lg', cls: 'melee', cost: 44, attack: 13, defense: 10, moves: 2, sight: 2, tech: 'discipline', replaces: ['swordsman'], classical: true, description: 'Drilled heavy infantry with short swords and tall shields. Replaces the Swordsman.' },
+  { id: 'horseman', name: 'Horseman', abbr: 'Ho', cls: 'mounted', cost: 32, attack: 9, defense: 5, moves: 3, sight: 2, needs: 'horses', tech: 'horsebackRiding', replaces: ['warChariot'], description: 'Fast raider.' },
+  { id: 'warChariot', name: 'War Chariot', abbr: 'WC', cls: 'mounted', cost: 24, attack: 7, defense: 4, moves: 2, sight: 2, needs: 'horses', tech: 'theWheel', classical: true, description: 'A two-horse chariot with a driver and a spearman: the first shock troops.' },
+  { id: 'swordsman', name: 'Swordsman', abbr: 'Sw', cls: 'melee', cost: 36, attack: 11, defense: 8, moves: 2, sight: 2, needs: 'iron', tech: 'ironWorking', description: 'Strong attacking infantry.' },
+  { id: 'legion', name: 'Legion', abbr: 'Lg', cls: 'melee', cost: 44, attack: 13, defense: 10, moves: 2, sight: 2, needs: 'iron', tech: 'discipline', replaces: ['swordsman'], classical: true, description: 'Drilled heavy infantry with short swords and tall shields. Replaces the Swordsman.' },
   { id: 'catapult', name: 'Catapult', abbr: 'Ca', cls: 'siege', cost: 45, attack: 3, defense: 3, ranged: 10, range: 2, moves: 2, sight: 2, tech: 'mathematics', vsCity: 1, description: 'Siege engine, +100% vs cities.' },
   { id: 'pikeman', name: 'Pikeman', abbr: 'Pk', cls: 'melee', cost: 42, attack: 9, defense: 14, moves: 2, sight: 2, tech: 'feudalism', vsMounted: 1, replaces: ['levy', 'spearman'], description: 'Excellent defender, +100% vs mounted.' },
-  { id: 'knight', name: 'Knight', abbr: 'Kn', cls: 'mounted', cost: 60, attack: 16, defense: 10, moves: 3, sight: 2, tech: 'chivalry', replaces: ['horseman'], description: 'Heavy cavalry, the hammer of the age.' },
+  { id: 'knight', name: 'Knight', abbr: 'Kn', cls: 'mounted', cost: 60, attack: 16, defense: 10, moves: 3, sight: 2, needs: 'horses', tech: 'chivalry', replaces: ['horseman'], description: 'Heavy cavalry, the hammer of the age.' },
   { id: 'crossbowman', name: 'Crossbowman', abbr: 'Cb', cls: 'ranged', cost: 48, attack: 5, defense: 8, ranged: 13, range: 2, moves: 2, sight: 2, tech: 'machinery', replaces: ['archer'], description: 'Powerful ranged infantry.' },
   { id: 'trebuchet', name: 'Trebuchet', abbr: 'Tb', cls: 'siege', cost: 65, attack: 4, defense: 4, ranged: 17, range: 2, moves: 2, sight: 2, tech: 'engineering', vsCity: 1, replaces: ['catapult'], description: 'Heavy siege engine, +100% vs cities.' },
-  { id: 'manAtArms', name: 'Man-at-Arms', abbr: 'MA', cls: 'melee', cost: 60, attack: 17, defense: 13, moves: 2, sight: 2, tech: 'steel', replaces: ['swordsman', 'legion'], description: 'Armoured infantry.' },
+  { id: 'manAtArms', name: 'Man-at-Arms', abbr: 'MA', cls: 'melee', cost: 60, attack: 17, defense: 13, moves: 2, sight: 2, needs: 'iron', tech: 'steel', replaces: ['swordsman', 'legion'], description: 'Armoured infantry.' },
   { id: 'musketeer', name: 'Musketeer', abbr: 'Mu', cls: 'melee', cost: 80, attack: 21, defense: 22, moves: 2, sight: 2, tech: 'gunpowder', replaces: ['levy', 'spearman', 'pikeman', 'swordsman', 'legion', 'manAtArms'], description: 'Gunpowder infantry.' },
-  { id: 'cannon', name: 'Cannon', abbr: 'Cn', cls: 'siege', cost: 95, attack: 6, defense: 7, ranged: 26, range: 2, moves: 2, sight: 2, tech: 'metallurgy', vsCity: 1, replaces: ['catapult', 'trebuchet'], description: 'Breaks any wall.' },
-  { id: 'cuirassier', name: 'Cuirassier', abbr: 'Cu', cls: 'mounted', cost: 100, attack: 27, defense: 16, moves: 3, sight: 2, tech: 'militaryScience', replaces: ['horseman', 'knight'], description: 'Armoured pistol cavalry.' },
+  { id: 'cannon', name: 'Cannon', abbr: 'Cn', cls: 'siege', cost: 95, attack: 6, defense: 7, ranged: 26, range: 2, moves: 2, sight: 2, needs: 'iron', tech: 'metallurgy', vsCity: 1, replaces: ['catapult', 'trebuchet'], description: 'Breaks any wall.' },
+  { id: 'cuirassier', name: 'Cuirassier', abbr: 'Cu', cls: 'mounted', cost: 100, attack: 27, defense: 16, moves: 3, sight: 2, needs: 'horses', tech: 'militaryScience', replaces: ['horseman', 'knight'], description: 'Armoured pistol cavalry.' },
   // Industrial and modern
   { id: 'rifleman', name: 'Rifleman', abbr: 'Ri', cls: 'melee', cost: 110, attack: 30, defense: 32, moves: 2, sight: 2, tech: 'rifling', replaces: ['musketeer'], description: 'Line infantry with rifled muskets.' },
   { id: 'artillery', name: 'Artillery', abbr: 'At', cls: 'siege', cost: 130, attack: 8, defense: 10, ranged: 40, range: 2, moves: 2, sight: 2, tech: 'chemistry', vsCity: 1, replaces: ['cannon'], description: 'Field guns firing explosive shells, +100% vs cities.' },
-  { id: 'cavalry', name: 'Cavalry', abbr: 'Cv', cls: 'mounted', cost: 140, attack: 40, defense: 24, moves: 3, sight: 2, tech: 'conscription', replaces: ['cuirassier'], description: 'Sabre-armed horsemen.' },
+  { id: 'cavalry', name: 'Cavalry', abbr: 'Cv', cls: 'mounted', cost: 140, attack: 40, defense: 24, moves: 3, sight: 2, needs: 'horses', tech: 'conscription', replaces: ['cuirassier'], description: 'Sabre-armed horsemen.' },
   { id: 'infantry', name: 'Infantry', abbr: 'In', cls: 'melee', cost: 160, attack: 45, defense: 48, moves: 2, sight: 2, tech: 'conscription', replaces: ['rifleman'], description: 'Conscript riflemen in steel helmets.' },
   { id: 'gatlingGun', name: 'Gatling Gun', abbr: 'Ga', cls: 'ranged', cost: 150, attack: 14, defense: 30, ranged: 34, range: 2, moves: 2, sight: 2, tech: 'machineTools', replaces: ['crossbowman'], description: 'Hand-cranked rapid fire. A stout defender.' },
   { id: 'tank', name: 'Tank', abbr: 'Tk', cls: 'mounted', cost: 240, attack: 70, defense: 50, moves: 3, sight: 2, tech: 'combustion', replaces: ['cavalry'], description: 'Armoured breakthrough vehicle.' },

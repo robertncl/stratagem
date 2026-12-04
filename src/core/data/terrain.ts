@@ -39,9 +39,16 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
 
 export type ResourceId = 'wheat' | 'cattle' | 'fish' | 'wine' | 'iron' | 'horses' | 'furs' | 'silver' | 'salt' | 'olives';
 
+/**
+ * bonus: only a richer tile. strategic: some units need it (see UnitDef.needs).
+ * luxury: a richer tile, and wealth in trade.
+ */
+export type ResourceKind = 'bonus' | 'strategic' | 'luxury';
+
 export interface ResourceDef {
   id: ResourceId;
   name: string;
+  kind: ResourceKind;
   terrains: TerrainId[];
   food: number;
   prod: number;
@@ -50,16 +57,16 @@ export interface ResourceDef {
 }
 
 export const RESOURCES: Record<ResourceId, ResourceDef> = {
-  wheat: { id: 'wheat', name: 'Wheat', terrains: ['plains', 'grassland'], food: 2, prod: 0, gold: 0, color: '#f3d35b' },
-  cattle: { id: 'cattle', name: 'Cattle', terrains: ['grassland'], food: 1, prod: 1, gold: 0, color: '#c58a5a' },
-  fish: { id: 'fish', name: 'Fish', terrains: ['coast', 'lake'], food: 2, prod: 0, gold: 0, color: '#9fd8ff' },
-  wine: { id: 'wine', name: 'Wine', terrains: ['plains', 'hills'], food: 0, prod: 0, gold: 3, color: '#8e2c5c' },
-  iron: { id: 'iron', name: 'Iron', terrains: ['hills', 'mountains'], food: 0, prod: 2, gold: 0, color: '#5f6a74' },
-  horses: { id: 'horses', name: 'Horses', terrains: ['plains', 'grassland'], food: 0, prod: 2, gold: 0, color: '#a0703c' },
-  furs: { id: 'furs', name: 'Furs', terrains: ['forest'], food: 0, prod: 0, gold: 2, color: '#7a5634' },
-  silver: { id: 'silver', name: 'Silver', terrains: ['hills', 'mountains'], food: 0, prod: 0, gold: 4, color: '#d9dde2' },
-  salt: { id: 'salt', name: 'Salt', terrains: ['desert', 'marsh', 'plains'], food: 1, prod: 0, gold: 2, color: '#f2f2f2' },
-  olives: { id: 'olives', name: 'Olives', terrains: ['plains', 'hills'], food: 1, prod: 0, gold: 2, color: '#7d8c3a' },
+  wheat: { id: 'wheat', name: 'Wheat', kind: 'bonus', terrains: ['plains', 'grassland'], food: 2, prod: 0, gold: 0, color: '#f3d35b' },
+  cattle: { id: 'cattle', name: 'Cattle', kind: 'bonus', terrains: ['grassland'], food: 1, prod: 1, gold: 0, color: '#c58a5a' },
+  fish: { id: 'fish', name: 'Fish', kind: 'bonus', terrains: ['coast', 'lake'], food: 2, prod: 0, gold: 0, color: '#9fd8ff' },
+  wine: { id: 'wine', name: 'Wine', kind: 'luxury', terrains: ['plains', 'hills'], food: 0, prod: 0, gold: 3, color: '#8e2c5c' },
+  iron: { id: 'iron', name: 'Iron', kind: 'strategic', terrains: ['hills', 'mountains'], food: 0, prod: 2, gold: 0, color: '#5f6a74' },
+  horses: { id: 'horses', name: 'Horses', kind: 'strategic', terrains: ['plains', 'grassland'], food: 0, prod: 2, gold: 0, color: '#a0703c' },
+  furs: { id: 'furs', name: 'Furs', kind: 'luxury', terrains: ['forest'], food: 0, prod: 0, gold: 2, color: '#7a5634' },
+  silver: { id: 'silver', name: 'Silver', kind: 'luxury', terrains: ['hills', 'mountains'], food: 0, prod: 0, gold: 4, color: '#d9dde2' },
+  salt: { id: 'salt', name: 'Salt', kind: 'luxury', terrains: ['desert', 'marsh', 'plains'], food: 1, prod: 0, gold: 2, color: '#f2f2f2' },
+  olives: { id: 'olives', name: 'Olives', kind: 'luxury', terrains: ['plains', 'hills'], food: 1, prod: 0, gold: 2, color: '#7d8c3a' },
 };
 
 export function isWater(t: TerrainId): boolean {

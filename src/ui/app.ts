@@ -3,8 +3,8 @@
 import { runAI } from '../core/ai/ai';
 import { BUILDINGS } from '../core/data/buildings';
 import { TECHS } from '../core/data/techs';
-import { RESOURCES, TERRAIN } from '../core/data/terrain';
-import { UNITS, isMilitary, isRanged } from '../core/data/units';
+import { RESOURCES, ResourceId, TERRAIN } from '../core/data/terrain';
+import { UNITS, UNIT_LIST, isMilitary, isRanged } from '../core/data/units';
 import type { Game } from '../core/game';
 import { formatYear, shortYear, StartEra } from '../core/era';
 import { distance } from '../core/hex';
@@ -25,6 +25,7 @@ import { DISSENT_PROD_PCT, RELIGIONS } from '../core/data/religions';
 import { faithShares, faithYields, holyReligion, preachTargets } from '../core/rules/religion';
 import { faithIcon } from './render/faith';
 import { spaceStatus } from '../core/rules/space';
+import { lockedUnits } from '../core/rules/resources';
 import { cannotStrike, FALLOUT_TURNS, SHIELD_CHANCE, strikePreview } from '../core/rules/nuclear';
 import { isSeismic, volcanoTile } from '../core/rules/disasters';
 import { VOLCANOES } from '../core/data/disasters';
@@ -51,6 +52,12 @@ import { cultureOf } from './music/cultures';
 import * as storage from './storage';
 import { Tutorial } from './tutorial';
 import { ico } from './hud/icons';
+
+/** "Horseman, Knight and Cavalry": the units that need a resource. */
+function unitsNeeding(g: Game, res: ResourceId): string {
+  const names = UNIT_LIST.filter((u) => u.needs === res && g.inGame(u)).map((u) => u.name);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join('');
+}
 
 /** Glyph on a notification, by the kind of event. */
 const NOTE_GLYPH: Record<LogEntry['kind'], string> = {
@@ -693,6 +700,7 @@ export class App {
     const y = tileYield(g, tile);
     const parts: string[] = [];
     parts.push(`<h4>${TERRAIN[t.t].name}${t.river ? ' · River' : ''}${t.res ? ` · ${RESOURCES[t.res].name}` : ''}</h4>`);
+    if (t.res && RESOURCES[t.res].kind === 'strategic') parts.push(`<div class="muted">Strategic: ${RESOURCES[t.res].name} in your borders lets you train ${unitsNeeding(g, t.res)}.</div>`);
     parts.push(`<div><span class="ico food"></span> ${y.food} &nbsp;<span class="ico prod"></span> ${y.prod} &nbsp;<span class="ico gold"></span> ${y.gold}${TERRAIN[t.t].defense ? ` &nbsp;· defence ${TERRAIN[t.t].defense > 0 ? '+' : ''}${Math.round(TERRAIN[t.t].defense * 100)}%` : ''}</div>`);
     if (t.fallout) parts.push(`<div class="neg">☢ Fallout: no yields for ${t.fallout} more turn${t.fallout > 1 ? 's' : ''}</div>`);
     if (t.hazard) {
@@ -1062,6 +1070,7 @@ export class App {
           ${city.build?.kind === 'unit' && city.build.id === 'settler' && city.pop < 2 ? '<div class="hint">Settlers need the city to reach size 2.</div>' : ''}
         </div>
         <h3>Units</h3><div class="build-list">${units.map(itemRow).join('')}</div>
+        ${this.lockedHint(city)}
         ${buildings.length ? `<h3>Buildings</h3><div class="build-list">${buildings.map(itemRow).join('')}</div>` : ''}
         ${wonders.length ? `<h3>World wonders</h3><div class="build-list">${wonders.map(itemRow).join('')}</div>` : ''}
         ${projects.length || spaceStatus(g, this.me) ? `<h3>National projects</h3>${spaceStatus(g, this.me) ? `<div class="hint space">${spaceStatus(g, this.me)}</div>` : ''}<div class="build-list">${projects.map(itemRow).join('')}</div>` : ''}
@@ -1391,6 +1400,16 @@ export class App {
       this.openCityPanel(id);
       this.refresh();
     });
+  }
+
+  /** Units the realm could train but for a strategic resource it has none of. */
+  private lockedHint(city: City): string {
+    const locked = lockedUnits(this.game, city.owner);
+    if (!locked.length) return '';
+    const byRes = new Map<string, string[]>();
+    for (const { def, res } of locked) byRes.set(res, [...(byRes.get(res) ?? []), def.name]);
+    const lines = [...byRes].map(([res, names]) => `<b>${names.join(', ')}</b> need${names.length === 1 ? 's' : ''} ${RESOURCES[res as ResourceId].name} within your borders.`);
+    return `<div class="hint">${lines.join(' ')} Settle or grow your borders onto a source, or take one.</div>`;
   }
 
   // ----------------------------------------------------------------- log
