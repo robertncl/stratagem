@@ -8,7 +8,7 @@ import { BUILDING_LIST } from '../data/buildings';
 import { neighbors, tilesInRadius } from '../hex';
 import type { Game } from '../game';
 import { faithYields, inDissent } from './religion';
-import { missingResource } from './resources';
+import { LUXURY_CULTURE, LUXURY_GOLD_PCT, luxuryKinds, missingResource } from './resources';
 import type { BuildItem, City, CityFocus } from '../types';
 
 export const WORK_RADIUS = 2;
@@ -184,9 +184,11 @@ export function computeCityYields(g: Game, city: City): CityYields {
   food = Math.floor(food * foodMult);
   const mult = difficultyMult(g, city.owner);
   prod = Math.round((prod + fx.prod + faith.prod) * Math.max(0.1, 1 + fx.prodPct + (traits.prodPct ?? 0) + faith.prodPct) * mult);
-  gold = Math.round((gold + fx.gold + faith.gold) * (1 + fx.goldPct + (traits.goldPct ?? 0)) * mult);
+  // luxuries: every kind in the realm's borders enriches every city, and the court
+  const luxuries = luxuryKinds(g, city.owner).length;
+  gold = Math.round((gold + fx.gold + faith.gold) * (1 + fx.goldPct + (traits.goldPct ?? 0) + luxuries * LUXURY_GOLD_PCT) * mult);
   let sci = Math.round((1 + city.pop * 0.6 + fx.sci + faith.sci + (city.isCapital ? 3 : 0)) * (1 + fx.sciPct + (traits.sciPct ?? 0)) * mult);
-  const culture = Math.round((1 + fx.culture + faith.culture + (city.isCapital ? 2 : 0)) * (1 + (traits.culturePct ?? 0)));
+  const culture = Math.round((1 + fx.culture + faith.culture + (city.isCapital ? 2 + luxuries * LUXURY_CULTURE : 0)) * (1 + (traits.culturePct ?? 0)));
   if (city.unrest > 0) {
     prod = 0;
     gold = 0;

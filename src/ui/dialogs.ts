@@ -18,6 +18,8 @@ import { leaderPortrait } from './render/portraits';
 import { TECHS } from '../core/data/techs';
 import { DISSENT_PROD_PCT, HOLY_CITY, RELIGION_LIST, RELIGIONS } from '../core/data/religions';
 import { music } from './music/player';
+import { RESOURCES, ResourceId } from '../core/data/terrain';
+import { LUXURY_CULTURE, LUXURY_GOLD_PCT, luxuryKinds } from '../core/rules/resources';
 import { sfx } from './sfx/synth';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -432,6 +434,17 @@ export function peaceWouldBeAccepted(g: Game, ai: number): boolean {
 
 // ---------------------------------------------------------------- empire
 
+/** The luxuries a realm holds, what they bring, and what is still to find. */
+export function luxuryLine(g: Game, pid: number): string {
+  const held = luxuryKinds(g, pid);
+  const all = (Object.keys(RESOURCES) as ResourceId[]).filter((r) => RESOURCES[r].kind === 'luxury');
+  const missing = all.filter((r) => !held.includes(r)).map((r) => RESOURCES[r].name.toLowerCase());
+  const per = `each kind adds +${Math.round(LUXURY_GOLD_PCT * 100)}% gold in every city and +${LUXURY_CULTURE} culture in the capital`;
+  if (!held.length) return `<b>Luxuries:</b> none yet. ${missing.join(', ')}: ${per}.`;
+  const bonus = `+${Math.round(held.length * LUXURY_GOLD_PCT * 100)}% gold, +${held.length * LUXURY_CULTURE} culture`;
+  return `<b>Luxuries:</b> ${held.map((r) => esc(RESOURCES[r].name)).join(', ')} <span class="pos">(${bonus})</span>${missing.length ? ` <span class="muted">· still to find: ${missing.join(', ')}</span>` : ''}`;
+}
+
 export function showEmpire(g: Game, onCity: (id: number) => void) {
   const me = g.humanId;
   const cities = g.citiesOf(me).sort((a, b) => b.pop - a.pop);
@@ -452,6 +465,7 @@ export function showEmpire(g: Game, onCity: (id: number) => void) {
   const p = g.player(me);
   $('empire-body').innerHTML = `
     <p class="muted">${cities.length} cities · ${g.unitsOf(me).length} units · ${p.techs.length} techs · score ${g.score(me)}${spaceStatus(g, me) ? ` · <b class="space">${spaceStatus(g, me)}</b>` : ''}</p>
+    <p class="luxuries">${luxuryLine(g, me)}</p>
     <div class="scroll"><table class="grid">
       <tr><th>City</th><th class="num">Pop</th><th class="num">Food</th><th class="num">Prod</th><th class="num">Gold</th><th class="num">Sci</th><th>Building</th><th></th></tr>
       ${rows}
