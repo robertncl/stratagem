@@ -22,6 +22,9 @@ app.onTutorial = () => {
   app.start(game, { tutorial: true });
 };
 app.menu();
+// a turn's autosave waits for an idle moment; don't lose it if the page goes away first
+window.addEventListener('pagehide', () => app.flushAutosave());
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && app.flushAutosave());
 music.setScene({ kind: 'menu' });
 
 // handy for debugging from the console

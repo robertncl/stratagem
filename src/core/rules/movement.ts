@@ -60,6 +60,52 @@ export function enterKind(g: Game, unit: Unit, tile: number): EnterKind {
   return 'capture';
 }
 
+/** Per-tile terrain facts for the pathfinder, so its inner loop reads typed arrays instead of looking terrain up by name. */
+interface TerrainFacts {
+  /** 0 land, 1 coastal waters, 2 ocean */
+  water: Uint8Array;
+  /** movement cost of the terrain, for land units */
+  cost: Uint8Array;
+  river: Uint8Array;
+  mountains: Uint8Array;
+}
+
+// Terrain is settled once a game is set up (only setup tweaks it, before anyone moves), so the facts are kept per map.
+const facts = new WeakMap<object, TerrainFacts>();
+
+function terrainFacts(g: Game): TerrainFacts {
+  const tiles = g.s.map.tiles;
+  let f = facts.get(tiles);
+  if (f) return f;
+  const n = tiles.length;
+  f = { water: new Uint8Array(n), cost: new Uint8Array(n), river: new Uint8Array(n), mountains: new Uint8Array(n) };
+  for (let i = 0; i < n; i++) {
+    const t = tiles[i];
+    const def = TERRAIN[t.t];
+    f.water[i] = def.water ? (t.t === 'ocean' ? 2 : 1) : 0;
+    f.cost[i] = def.moveCost;
+    f.river[i] = t.river ? 1 : 0;
+    f.mountains[i] = t.t === 'mountains' ? 1 : 0;
+  }
+  facts.set(tiles, f);
+  return f;
+}
+
+/** moveCost() for one unit, on the per-tile facts: the same answers, made for the pathfinder's inner loop. */
+export function stepCost(g: Game, unit: Unit): (from: number, to: number) => number {
+  const tf = terrainFacts(g);
+  const recon = UNITS[unit.type].cls === 'recon';
+  return (from, to) => {
+    const wf = tf.water[from] !== 0;
+    const wt = tf.water[to] !== 0;
+    if (wf !== wt) return ALL_MOVES;
+    if (wt) return 1;
+    if (recon) return tf.mountains[to] ? 2 : 1;
+    if (tf.river[from] && tf.river[to] && !tf.mountains[to]) return 1;
+    return tf.cost[to];
+  };
+}
+
 /**
  * Per-tile search state, reused across calls: a tile's entries are only valid
  * when its stamp equals the current search's, which saves clearing them.
@@ -160,6 +206,8 @@ export function findPath(g: Game, unit: Unit, target: number, opts: PathOptions 
   // terrainAllowed(), looked up once rather than for every neighbour
   const sail = g.hasTech(unit.owner, 'sailing');
   const ocean = g.hasTech(unit.owner, 'navigation');
+  const tf = terrainFacts(g);
+  const cost = stepCost(g, unit);
   const h = (t: number) => {
     const d = distance(map, t, target) - (opts.adjacent ? 1 : 0);
     return Math.max(0, Math.ceil(d / maxMoves) - 1) * 100;
@@ -181,8 +229,8 @@ export function findPath(g: Game, unit: Unit, target: number, opts: PathOptions 
     }
     if (++explored > maxNodes) break;
     for (const nb of neighbors(map, cur.tile)) {
-      const t = map.tiles[nb].t;
-      if (TERRAIN[t].water && !(t === 'ocean' ? ocean : sail)) continue;
+      const w = tf.water[nb];
+      if (w && !(w === 2 ? ocean : sail)) continue;
       // enterKind(), without the call for the common case of an empty tile
       const city = g.cityAt(nb);
       const kind = g.unitsAt(nb).length === 0 && (!city || city.owner === unit.owner) ? 'move' : enterKind(g, unit, nb);
@@ -194,7 +242,7 @@ export function findPath(g: Game, unit: Unit, target: number, opts: PathOptions 
         turn++;
         left = maxMoves;
       }
-      const c = moveCost(g, unit, cur.tile, nb);
+      const c = cost(cur.tile, nb);
       left = c >= ALL_MOVES ? 0 : Math.max(0, left - c);
       const key = turn * 100 - left;
       if (stamp[nb] === s && bestKey[nb] <= key) continue;
