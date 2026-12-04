@@ -36,6 +36,16 @@ export function tileYield(g: Game, tile: number, city?: City): Yield {
     food += r.food;
     prod += r.prod;
     gold += r.gold;
+    // the city's buildings that work this resource: a granary for wheat, a market for wine…
+    if (city) {
+      for (const b of city.buildings) {
+        const bonus = BUILDINGS[b].effects.resources;
+        if (!bonus || !bonus.on.includes(t.res)) continue;
+        food += bonus.food ?? 0;
+        prod += bonus.prod ?? 0;
+        gold += bonus.gold ?? 0;
+      }
+    }
   }
   if (t.river) gold += 1;
   if (t.fallout || t.hazard?.kind === 'ash') return { food: 0, prod: 0, gold: 0 };
@@ -113,7 +123,7 @@ export function difficultyMult(g: Game, pid: number): number {
   return g.s.difficulty === 'easy' ? 0.85 : g.s.difficulty === 'hard' ? 1.25 : 1;
 }
 
-export function cityEffects(city: City): Required<Omit<BuildingEffects, 'veteran'>> & { veteran: boolean } {
+export function cityEffects(city: City): Required<Omit<BuildingEffects, 'veteran' | 'resources'>> & { veteran: boolean } {
   const e = { food: 0, prod: 0, gold: 0, sci: 0, culture: 0, prodPct: 0, goldPct: 0, sciPct: 0, defense: 0, waterFood: 0, militaryPct: 0, faith: 0, veteran: false };
   for (const id of city.buildings) {
     const b = BUILDINGS[id].effects;

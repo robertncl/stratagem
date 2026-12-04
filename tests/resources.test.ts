@@ -3,7 +3,9 @@ import { majorsOf } from '../src/core/data/nations';
 import { RESOURCES, TERRAIN } from '../src/core/data/terrain';
 import { UNIT_LIST } from '../src/core/data/units';
 import { distance } from '../src/core/hex';
-import { canBuild, computeCityYields } from '../src/core/rules/cities';
+import { canBuild, computeCityYields, tileYield } from '../src/core/rules/cities';
+import { BUILDING_LIST, buildingText, resourceBonusText } from '../src/core/data/buildings';
+import { buildingsTable, renderTable } from '../src/guide/tables';
 import { forgetResourceTiles, hasResource, LUXURY_CULTURE, LUXURY_GOLD_PCT, luxuryKinds, missingResource, realmResources, STRATEGIC_REACH } from '../src/core/rules/resources';
 import { createGame } from '../src/core/setup';
 import { giveResource } from './helpers';
@@ -134,5 +136,37 @@ describe('luxuries', () => {
     giveResource(g, me, 'furs');
     giveResource(g, me, 'salt');
     expect(computeCityYields(g, town).culture).toBe(plain.culture);
+  });
+});
+
+describe('buildings that work resources', () => {
+  it('add to the resource tiles of their own city only', () => {
+    const g = createGame({ seed: 3, humanNation: 'england' });
+    const me = g.humanId;
+    const cap = g.capitalOf(me)!;
+    const tile = g.map.tiles.findIndex((t, i) => t.owner === me && t.city === cap.id && i !== cap.tile && !TERRAIN[t.t].water);
+    g.map.tiles[tile].t = 'grassland';
+    g.map.tiles[tile].res = 'wheat';
+    forgetResourceTiles(g.map);
+    const plain = tileYield(g, tile, cap);
+    cap.buildings.push('granary');
+    expect(tileYield(g, tile, cap).food).toBe(plain.food + 1);
+    // the bonus belongs to the city with the granary, and only to its wheat and cattle
+    expect(tileYield(g, tile).food).toBe(plain.food);
+    g.map.tiles[tile].res = 'horses';
+    expect(tileYield(g, tile, cap)).toEqual(tileYield(g, tile));
+    cap.buildings.push('workshop');
+    expect(tileYield(g, tile, cap).prod).toBe(tileYield(g, tile).prod + 1);
+  });
+
+  it('say so, wherever buildings are described', () => {
+    const granary = BUILDING_LIST.find((b) => b.id === 'granary')!;
+    expect(resourceBonusText(granary)).toBe('+1 food on Wheat and Cattle');
+    expect(buildingText(granary)).toContain('+1 food on Wheat and Cattle');
+    expect(renderTable(buildingsTable())).toContain('+1 gold on Wine, Furs, Silver, Salt and Olives');
+    // every era has a building that develops resources
+    const withBonus = BUILDING_LIST.filter((b) => b.effects.resources);
+    expect(withBonus.length).toBeGreaterThanOrEqual(5);
+    for (const b of withBonus) for (const r of b.effects.resources!.on) expect(RESOURCES[r], `${b.id} ${r}`).toBeDefined();
   });
 });
