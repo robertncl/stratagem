@@ -47,6 +47,7 @@ import { attackSound, disasterSound, moveSound, SfxId, turnCues } from './sfx/cu
 import { sfx } from './sfx/synth';
 import { music } from './music/player';
 import { styleForEra } from './music/score';
+import { cultureOf } from './music/cultures';
 import * as storage from './storage';
 import { Tutorial } from './tutorial';
 import { ico } from './hud/icons';
@@ -762,15 +763,16 @@ export class App {
     this.updateMusic();
   }
 
-  /** The soundtrack follows the player's era, and turns darker at war. */
+  /** The soundtrack follows the player's era in the manner of their people, and turns darker at war. */
   private updateMusic() {
     const g = this.game;
-    if (g.s.winner) return music.setScene({ kind: 'menu' });
     const p = g.player(this.me);
+    const culture = cultureOf(p.nation);
+    if (g.s.winner) return music.setScene({ kind: 'menu', culture });
     // a game that opens in 1400 is already in the Middle Ages, whatever its oldest techs
     const era = p.techs.reduce((m, t) => Math.max(m, TECHS[t]?.era ?? 0), g.startEra === 'medieval' ? 3 : 1);
     const war = g.s.players.some((o) => o.alive && o.id !== this.me && g.atWar(this.me, o.id));
-    music.setScene({ kind: 'game', style: styleForEra(era), mood: war ? 'war' : 'peace' });
+    music.setScene({ kind: 'game', style: styleForEra(era), mood: war ? 'war' : 'peace', culture });
   }
 
   /** Tiles of the open city (if it is ours), for the worked-tile overlay. */

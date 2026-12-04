@@ -1,5 +1,7 @@
 // The soundtrack's orchestra, synthesized with the Web Audio API: each
 // instrument turns one note of a score into oscillators, filters and envelopes.
+// Besides the orchestra there are the folk instruments of each realm's music:
+// pipes, shawms, guitars, lutes, harps, organs, war horns and hand drums.
 
 import type { Instrument } from './score';
 
@@ -90,9 +92,100 @@ const bowed =
     lp.connect(g).connect(o.out);
   };
 
+function bandpass(o: NoteOut, freq: number, q: number): BiquadFilterNode {
+  const f = o.ctx.createBiquadFilter();
+  f.type = 'bandpass';
+  f.frequency.value = Math.min(freq, 16000);
+  f.Q.value = q;
+  return f;
+}
+
+/** Start an oscillator `by` cents off its pitch (`detune` cents) and glide onto it. */
+function scoop(n: OscillatorNode, detune: number, by: number, when: number, tau: number) {
+  n.detune.setValueAtTime(detune + by, when);
+  n.detune.setTargetAtTime(detune, when, tau);
+}
+
+/** A plucked string: bright at the pluck, mellowing as it rings. `bend` starts the note that many cents sharp (a fretless lute's slide). */
+const plucked =
+  (level: number, bright: number, ringFor: (dur: number) => number, saw: number, bend = 0): Play =>
+  (o, midi, when, dur, vel) => {
+    const f = hz(midi);
+    const ring = ringFor(dur);
+    const stop = when + ring + 0.1;
+    const g = decay(o, when, level * vel, 0.004, ring);
+    const lp = lowpass(o, f * bright, 1);
+    lp.frequency.setValueAtTime(Math.min(f * bright, 9000), when);
+    lp.frequency.setTargetAtTime(f * 1.5, when + 0.01, ring / 8);
+    const body = osc(o, 'triangle', f, when, stop);
+    const edge = osc(o, 'sawtooth', f, when, stop, 4);
+    if (bend) {
+      scoop(body, 0, bend, when, 0.03);
+      scoop(edge, 4, bend, when, 0.03);
+    }
+    const el = o.ctx.createGain();
+    el.gain.value = saw;
+    body.connect(lp);
+    edge.connect(el).connect(lp);
+    lp.connect(g).connect(o.out);
+  };
+
+/** A reed: the shawm's nasal buzz, or the pipes' steady skirl. */
+const reed =
+  (level: number, attack: number, formants: [number, number][], vib: number): Play =>
+  (o, midi, when, dur, vel) => {
+    const f = hz(midi);
+    const stop = when + dur + 0.4;
+    const g = envelope(o, when, dur, level * vel, Math.min(attack, dur * 0.5), 0.12);
+    const oscs = [osc(o, 'sawtooth', f, when, stop, -3), osc(o, 'square', f, when, stop, 3)];
+    if (vib) vibrato(o, oscs, when, stop, vib, 5.6, 0.2);
+    const hp = o.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = Math.max(180, f * 0.7);
+    for (const n of oscs) n.connect(hp);
+    for (const [fr, lvl] of formants) {
+      const l = o.ctx.createGain();
+      l.gain.value = lvl;
+      hp.connect(bandpass(o, fr, 3)).connect(l).connect(g);
+    }
+    g.connect(o.out);
+  };
+
+/** A drum stroke: a pitched thump for the deep stroke, a slap of noise for the edge. */
+function stroke(o: NoteOut, when: number, vel: number, body: number, drop: number, ring: number, noiseType: BiquadFilterType, noiseFreq: number, noiseLevel: number, noiseRing: number) {
+  const stop = when + ring + 0.1;
+  if (body) {
+    const g = decay(o, when, vel, 0.002, ring);
+    const b = osc(o, 'sine', body, when, stop);
+    b.frequency.setTargetAtTime(body * drop, when, 0.04);
+    b.connect(g).connect(o.out);
+  }
+  const skin = decay(o, when, noiseLevel * vel, 0.001, noiseRing);
+  const f = o.ctx.createBiquadFilter();
+  f.type = noiseType;
+  f.frequency.value = noiseFreq;
+  noiseSource(o, when, when + noiseRing + 0.1).connect(f).connect(skin).connect(o.out);
+}
+
 export const INSTRUMENTS: Record<Instrument, Play> = {
   strings: bowed(0.35, 3.2, 0.05),
   cello: bowed(0.25, 4, 0.07),
+  // a folk fiddle: quicker to speak, brighter, with less vibrato
+  fiddle: (o, midi, when, dur, vel) => {
+    const f = hz(midi);
+    const stop = when + dur + 0.5;
+    const g = envelope(o, when, dur, 0.045 * vel, Math.min(0.06, dur * 0.4), 0.2);
+    const oscs = [-4, 4].map((d) => osc(o, 'sawtooth', f, when, stop, d));
+    vibrato(o, oscs, when, stop, 6, 5.8, 0.3);
+    const lp = lowpass(o, Math.min(f * 6, 6000), 0.8);
+    const body = bandpass(o, 2600, 1.2);
+    const bl = o.ctx.createGain();
+    bl.gain.value = 0.6;
+    for (const n of oscs) n.connect(lp);
+    lp.connect(g);
+    lp.connect(body).connect(bl).connect(g);
+    g.connect(o.out);
+  },
 
   choir: (o, midi, when, dur, vel) => {
     const f = hz(midi);
@@ -268,6 +361,78 @@ export const INSTRUMENTS: Record<Instrument, Play> = {
     noiseSource(o, when, stop).connect(bp).connect(skin).connect(o.out);
     g.connect(o.out);
     void dur;
+  },
+
+  // the pipes: bagpipe, musette, gajda; also the drone pipe of the double aulos
+  bagpipe: reed(0.035, 0.03, [[900, 1], [2400, 0.5]], 0),
+  // shawm, aulos, zurla, rhaita, and the courtly oboe
+  shawm: reed(0.045, 0.05, [[1200, 1], [2900, 0.45]], 9),
+  guitar: plucked(0.17, 7, (dur) => Math.min(2.2, 0.8 + dur * 0.45), 0.18),
+  // oud and gimbri: a fretless lute, dark and quickly damped, sliding into the note
+  oud: plucked(0.19, 5, (dur) => Math.min(1.5, 0.5 + dur * 0.3), 0.3, 25),
+  // harp, lyre, kithara, kantele: soft at the pluck, long to ring
+  harp: plucked(0.15, 4, (dur) => Math.min(3.2, 1.4 + dur * 0.5), 0.08),
+
+  // the mandolin's or guitarra's tremolo: a long note is plucked over and over
+  mandolin: (o, midi, when, dur, vel) => {
+    const f = hz(midi);
+    const stop = when + dur + 0.5;
+    const lp = lowpass(o, Math.min(f * 6, 8000), 0.9);
+    const g = o.ctx.createGain();
+    const peak = 0.12 * vel;
+    g.gain.setValueAtTime(0, when);
+    const gap = dur > 0.5 ? 1 / 13 : dur + 1;
+    for (let t = when, k = 0; t < when + Math.max(dur, 0.01); t += gap, k++) {
+      g.gain.setValueAtTime(peak * (k % 2 ? 0.75 : 1), t);
+      g.gain.setTargetAtTime(peak * 0.2, t + 0.003, 0.03);
+    }
+    g.gain.setTargetAtTime(0, when + Math.max(dur, 0.05), 0.12);
+    for (const d of [-6, 6]) osc(o, d < 0 ? 'triangle' : 'sawtooth', f, when, stop, d).connect(lp);
+    lp.connect(g).connect(o.out);
+  },
+
+  // pipe organ (and the Roman water organ): flue stops, steady as a rock
+  organ: (o, midi, when, dur, vel) => {
+    const f = hz(midi);
+    const stop = when + dur + 0.3;
+    const g = envelope(o, when, dur, 0.05 * vel, 0.04, 0.12);
+    for (const [m, a] of [[1, 1], [2, 0.5], [3, 0.22], [4, 0.18], [0.5, 0.35]] as const) {
+      const l = o.ctx.createGain();
+      l.gain.value = a;
+      osc(o, 'sine', f * m, when, stop).connect(l).connect(g);
+    }
+    g.connect(o.out);
+  },
+
+  // a raw war horn: cornu, lur, carnyx, sackbut; scooping up to the note
+  brass: (o, midi, when, dur, vel) => {
+    const f = hz(midi);
+    const stop = when + dur + 0.5;
+    const g = envelope(o, when, dur, 0.055 * vel, 0.07, 0.2);
+    const lp = lowpass(o, f * 2, 1.6);
+    lp.frequency.setValueAtTime(f, when);
+    lp.frequency.linearRampToValueAtTime(f * (3 + vel * 3), when + 0.07);
+    lp.frequency.setTargetAtTime(f * (2.2 + vel * 2), when + 0.09, 0.25);
+    for (const [type, d] of [['sawtooth', -4], ['square', 4]] as const) {
+      const n = osc(o, type, f, when, stop, d);
+      scoop(n, d, -40, when, 0.04);
+      n.connect(lp);
+    }
+    lp.connect(g).connect(o.out);
+  },
+
+  castanets: (o, midi, when, _dur, vel) => {
+    // a click, or for the high notes a quick rattle of two
+    const clicks = midi >= 88 ? [0, 0.028] : [0];
+    for (const c of clicks) stroke(o, when + c, vel, 0, 1, 0.05, 'bandpass', 2900 + (midi % 7) * 90, 0.35, 0.035);
+  },
+
+  // frame drums: bendir, tof, bodhran, adufe, tambourine. Low notes are the deep
+  // stroke in the middle of the skin, middle ones the slap at the rim, high ones the jingles.
+  frameDrum: (o, midi, when, _dur, vel) => {
+    if (midi < 56) stroke(o, when, vel * 0.3, 95, 0.65, 0.4, 'lowpass', 700, 0.4, 0.08);
+    else if (midi < 76) stroke(o, when, vel * 0.08, 320, 0.9, 0.08, 'bandpass', 2400, 1.6, 0.06);
+    else stroke(o, when, vel, 0, 1, 0.2, 'highpass', 6500, 0.18, 0.18);
   },
 };
 
