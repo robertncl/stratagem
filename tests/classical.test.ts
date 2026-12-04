@@ -8,6 +8,7 @@ import { lonLatToTile } from '../src/core/map/mapgen';
 import { canBuild } from '../src/core/rules/cities';
 import { holyCityOf } from '../src/core/rules/religion';
 import { createGame } from '../src/core/setup';
+import { giveResource } from './helpers';
 
 const classical = (seed = 3) => createGame({ seed, humanNation: 'rome', era: 'classical' });
 const nationOf = (g: Game, id: string) => g.s.players.find((p) => p.nation === id)!;
@@ -67,6 +68,7 @@ describe('classical start', () => {
     expect(canBuild(g, cap, { kind: 'building', id: 'shrine' })).toBe(true);
     expect(canBuild(g, cap, { kind: 'building', id: 'stonehenge' })).toBe(true);
     for (const t of ['ironWorking', 'discipline']) g.grantTech(me, t);
+    giveResource(g, me, 'iron');
     expect(canBuild(g, cap, { kind: 'unit', id: 'legion' })).toBe(true);
     expect(canBuild(g, cap, { kind: 'unit', id: 'swordsman' })).toBe(false); // the Legion replaces it
 
@@ -75,6 +77,7 @@ describe('classical start', () => {
     expect(m.availableTechs(m.humanId)).not.toContain('mysticism');
     expect(m.prereqsOf('theology')).not.toContain('monotheism');
     p.techs.push('mysticism', 'ironWorking', 'discipline');
+    giveResource(m, m.humanId, 'iron');
     const paris = m.capitalOf(m.humanId)!;
     expect(canBuild(m, paris, { kind: 'building', id: 'shrine' })).toBe(false);
     expect(canBuild(m, paris, { kind: 'unit', id: 'legion' })).toBe(false);

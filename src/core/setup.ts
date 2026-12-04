@@ -1,6 +1,7 @@
 // Creates a new game on the Western Europe map, in 1400 or in 500 BC.
 
 import { homeReligion, majorsOf, minorsOf } from './data/nations';
+import { ensureStrategicResources } from './rules/resources';
 import { formatYear, START_ERAS, StartEra } from './era';
 import { foundStartingReligions } from './rules/religion';
 import { distance, hexCenter, neighbors, tilesInRadius } from './hex';
@@ -150,6 +151,7 @@ export function createGame(opts: NewGameOptions): Game {
     }
   });
 
+  ensureStrategicResources(g);
   foundStartingReligions(g);
   g.refreshVisibility();
   if (era === 'classical') g.log('info', `The year is ${formatYear(state.startYear)}. Rome and Carthage look to the western sea.`, []);
