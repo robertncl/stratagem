@@ -1,7 +1,7 @@
 // UI controller: input, selection, HUD panels and the turn flow.
 
 import { runAI } from '../core/ai/ai';
-import { BUILDINGS } from '../core/data/buildings';
+import { BUILDINGS, buildingText } from '../core/data/buildings';
 import { TECHS } from '../core/data/techs';
 import { RESOURCES, ResourceId, TERRAIN } from '../core/data/terrain';
 import { UNITS, UNIT_LIST, isMilitary, isRanged } from '../core/data/units';
@@ -697,7 +697,8 @@ export class App {
     const tip = $('tooltip');
     if (tile < 0 || !g.isExplored(tile)) return this.hideTooltip();
     const t = g.map.tiles[tile];
-    const y = tileYield(g, tile);
+    // what the tile yields to the city that claims it, buildings and all
+    const y = tileYield(g, tile, t.city >= 0 ? g.city(t.city) : undefined);
     const parts: string[] = [];
     parts.push(`<h4>${TERRAIN[t.t].name}${t.river ? ' · River' : ''}${t.res ? ` · ${RESOURCES[t.res].name}` : ''}</h4>`);
     if (t.res && RESOURCES[t.res].kind === 'luxury') {
@@ -1037,11 +1038,18 @@ export class App {
       const c = buildCost(b);
       const pr = effectiveProd(g, city, b, y.prod);
       const t = b.kind === 'wealth' ? '' : pr > 0 ? `${Math.max(1, Math.ceil(Math.max(0, c - (city.build && sameItem(city.build, b) ? city.prod : 0)) / pr))} turns` : '—';
-      const desc = b.kind === 'unit' ? UNITS[b.id].description : b.kind === 'building' ? BUILDINGS[b.id].description : 'Convert production into gold.';
+      const desc = b.kind === 'unit' ? UNITS[b.id].description : b.kind === 'building' ? buildingText(BUILDINGS[b.id]) + resourcesHere(b.id) : 'Convert production into gold.';
       const stats = b.kind === 'unit' && UNITS[b.id].cls !== 'civilian' ? ` · ${UNITS[b.id].attack}/${UNITS[b.id].defense}${UNITS[b.id].ranged ? ` R${UNITS[b.id].ranged}` : ''}` : '';
       const on = city.build && sameItem(city.build, b);
       const key = b.kind === 'wealth' ? 'wealth:' : `${b.kind}:${b.id}`;
       return `<button data-build="${key}" class="${on ? 'on' : ''}"><span class="bname">${buildName(b)}${b.kind === 'building' && BUILDINGS[b.id].wonder ? ' ★' : ''}</span><span class="bturns">${b.kind === 'wealth' ? '' : `${c} · ${t}`}</span><span class="bdesc">${esc(desc)}${stats}</span></button>`;
+    };
+    // how many of a building's resources this city has to work
+    const resourcesHere = (id: string) => {
+      const on = BUILDINGS[id].effects.resources?.on;
+      if (!on) return '';
+      const n = y.tiles.filter((c) => on.includes(g.map.tiles[c.t].res!)).length;
+      return n ? ` (${n} here)` : ' (none here)';
     };
     const units = items.filter((b) => b.kind === 'unit');
     const buildings = items.filter((b) => b.kind === 'building' && !BUILDINGS[b.id].wonder && !BUILDINGS[b.id].project);
@@ -1079,7 +1087,7 @@ export class App {
         ${wonders.length ? `<h3>World wonders</h3><div class="build-list">${wonders.map(itemRow).join('')}</div>` : ''}
         ${projects.length || spaceStatus(g, this.me) ? `<h3>National projects</h3>${spaceStatus(g, this.me) ? `<div class="hint space">${spaceStatus(g, this.me)}</div>` : ''}<div class="build-list">${projects.map(itemRow).join('')}</div>` : ''}
         <h3>Other</h3><div class="build-list">${wealth.map(itemRow).join('')}</div>
-        ${city.buildings.length ? `<h3>Built</h3><div class="chips">${city.buildings.map((b) => `<span class="chip ${BUILDINGS[b].wonder ? 'wonder' : ''}" title="${esc(BUILDINGS[b].description)}">${BUILDINGS[b].name}</span>`).join('')}</div>` : ''}
+        ${city.buildings.length ? `<h3>Built</h3><div class="chips">${city.buildings.map((b) => `<span class="chip ${BUILDINGS[b].wonder ? 'wonder' : ''}" title="${esc(buildingText(BUILDINGS[b]))}">${BUILDINGS[b].name}</span>`).join('')}</div>` : ''}
       </div>`;
     el.hidden = false;
   }

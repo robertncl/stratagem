@@ -2,7 +2,7 @@
 // they always match the rules. Pure string builders, with no DOM, so they
 // can be tested headless.
 
-import { BUILDING_LIST, BuildingDef } from '../core/data/buildings';
+import { BUILDING_LIST, BuildingDef, buildingText } from '../core/data/buildings';
 import { CLASSICAL_MINORS, majorsOf, minorsOf, MINOR_NATIONS } from '../core/data/nations';
 import { DISSENT_PROD_PCT, DISSENT_UNREST, HOLY_CITY, RELIGIONS, RELIGION_LIST } from '../core/data/religions';
 import { ERA_NAMES, prereqsIn, TECHS, TECH_LIST } from '../core/data/techs';
@@ -296,7 +296,7 @@ export function unitsTable(): TableSpec {
 // ----------------------------------------------------------- buildings
 
 function effects(b: BuildingDef): string {
-  return esc(b.description);
+  return esc(buildingText(b));
 }
 
 export function buildingsTable(): TableSpec {
