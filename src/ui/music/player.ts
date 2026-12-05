@@ -1,7 +1,10 @@
 // Plays the soundtrack: composes a piece for the scene (the main theme in the
-// menu, the era's music in game, darker when at war), schedules its notes a
+// menu, in the manner of the realm being chosen once there is one; in game the
+// era's music as the player's people would play it, darker when at war),
+// schedules its notes a
 // little ahead of time, rests between pieces, and fades out when the mood turns.
 
+import type { CultureId } from './cultures';
 import { compose, Mood, Piece, pieceSeconds, StyleId } from './score';
 import { hallImpulse, INSTRUMENTS, NoteOut } from './instruments';
 import { sfx } from '../sfx/synth';
@@ -15,7 +18,7 @@ const FADE = 2.5;
 /** the orchestra is mixed quietly so chords don't clip; this brings it up to the effects' level */
 const MAKEUP = 2.6;
 
-export type Scene = { kind: 'menu' } | { kind: 'game'; style: StyleId; mood: Mood } | { kind: 'silent' };
+export type Scene = { kind: 'menu'; culture?: CultureId } | { kind: 'game'; style: StyleId; mood: Mood; culture?: CultureId } | { kind: 'silent' };
 
 interface Playing {
   piece: Piece;
@@ -28,7 +31,8 @@ interface Playing {
   gain: GainNode;
 }
 
-const sceneKey = (s: Scene) => (s.kind === 'game' ? `game:${s.mood}` : s.kind);
+/** Scenes with the same key share their music: a new era waits for the next piece, but a new mood or realm does not. */
+const sceneKey = (s: Scene) => (s.kind === 'game' ? `game:${s.mood}:${s.culture ?? ''}` : s.kind === 'menu' ? `menu:${s.culture ?? ''}` : s.kind);
 
 export class Music {
   enabled = true;
@@ -58,7 +62,7 @@ export class Music {
     this.count = Math.floor(Math.random() * 1000);
   }
 
-  /** What should be playing. A change of mood or scene fades the current piece; a new era waits for the next one. */
+  /** What should be playing. A change of mood, realm or scene fades the current piece; a new era waits for the next one. */
   setScene(scene: Scene) {
     const changed = sceneKey(scene) !== sceneKey(this.scene);
     this.scene = scene;
@@ -142,7 +146,7 @@ export class Music {
   }
 
   private begin(scene: Scene, now: number) {
-    const piece = scene.kind === 'menu' ? compose('theme', 'peace', 1 + (this.count++ % 3)) : compose((scene as { style: StyleId }).style, (scene as { mood: Mood }).mood, this.count++);
+    const piece = scene.kind === 'game' ? compose(scene.style, scene.mood, this.count++, scene.culture) : compose('theme', 'peace', 1 + (this.count++ % 3), scene.kind === 'menu' ? scene.culture : undefined);
     const gain = this.ctx!.createGain();
     gain.connect(this.bus!);
     this.playing = { piece, scene, start: now + 0.3, next: 0, gain };

@@ -48,6 +48,7 @@ import { attackSound, disasterSound, moveSound, SfxId, turnCues } from './sfx/cu
 import { sfx } from './sfx/synth';
 import { music } from './music/player';
 import { styleForEra } from './music/score';
+import { cultureOf } from './music/cultures';
 import * as storage from './storage';
 import { Tutorial } from './tutorial';
 import { ico } from './hud/icons';
@@ -90,6 +91,10 @@ export class App {
   private attackable = new Set<number>();
   private frame = 0;
   private busy = false;
+  /** the end-of-turn autosave, waiting for the browser to be idle */
+  private autosave: (() => void) | null = null;
+  /** the log entries the event log is showing */
+  private logShown: LogEntry[] = [];
   private unsubscribe: (() => void) | null = null;
   private toastTimer = 0;
   private researchPrompted = -1;
@@ -109,6 +114,7 @@ export class App {
   // ------------------------------------------------------------ lifecycle
 
   start(game: Game, opts: { tutorial?: boolean } = {}) {
+    this.flushAutosave();
     this.tutorial?.close(false);
     this.unsubscribe?.();
     this.game = game;
@@ -162,6 +168,8 @@ export class App {
   }
 
   menu() {
+    // the menu offers to continue from the autosave, so it must be written
+    this.flushAutosave();
     showMainMenu(
       {
         newGame: (nation, difficulty, seed, reveal, era) => this.onNewGame?.(nation, difficulty, seed, reveal, era),
@@ -768,15 +776,16 @@ export class App {
     this.updateMusic();
   }
 
-  /** The soundtrack follows the player's era, and turns darker at war. */
+  /** The soundtrack follows the player's era in the manner of their people, and turns darker at war. */
   private updateMusic() {
     const g = this.game;
-    if (g.s.winner) return music.setScene({ kind: 'menu' });
     const p = g.player(this.me);
+    const culture = cultureOf(p.nation);
+    if (g.s.winner) return music.setScene({ kind: 'menu', culture });
     // a game that opens in 1400 is already in the Middle Ages, whatever its oldest techs
     const era = p.techs.reduce((m, t) => Math.max(m, TECHS[t]?.era ?? 0), g.startEra === 'medieval' ? 3 : 1);
     const war = g.s.players.some((o) => o.alive && o.id !== this.me && g.atWar(this.me, o.id));
-    music.setScene({ kind: 'game', style: styleForEra(era), mood: war ? 'war' : 'peace' });
+    music.setScene({ kind: 'game', style: styleForEra(era), mood: war ? 'war' : 'peace', culture });
   }
 
   /** Tiles of the open city (if it is ours), for the worked-tile overlay. */
@@ -1179,6 +1188,7 @@ export class App {
 
   endTurn() {
     if (this.busy || this.game.s.winner) return;
+    this.flushAutosave();
     this.busy = true;
     this.turnEvents = [];
     $('busy').hidden = false;
@@ -1190,9 +1200,35 @@ export class App {
         this.busy = false;
         $('busy').hidden = true;
       }
-      storage.save(this.game, storage.AUTOSAVE);
+      this.scheduleAutosave();
       this.afterTurn();
     }, 30);
+  }
+
+  /**
+   * Autosave once the new turn is on screen: writing half a megabyte of JSON
+   * to localStorage is slower than the other realms' turns, and the player
+   * shouldn't wait for it.
+   */
+  private scheduleAutosave() {
+    this.flushAutosave();
+    const game = this.game;
+    let handle = 0;
+    const idle = typeof window.requestIdleCallback === 'function';
+    const run = () => {
+      if (this.autosave !== run) return;
+      this.autosave = null;
+      if (idle) window.cancelIdleCallback(handle);
+      else window.clearTimeout(handle);
+      storage.save(game, storage.AUTOSAVE);
+    };
+    this.autosave = run;
+    handle = idle ? window.requestIdleCallback(run, { timeout: 1500 }) : window.setTimeout(run, 100);
+  }
+
+  /** Write a waiting autosave now: before another turn, a new game, or the page going away. */
+  flushAutosave() {
+    this.autosave?.();
   }
 
   private async afterTurn() {
@@ -1405,12 +1441,18 @@ export class App {
   }
 
   private renderLog() {
+    // a collapsed log is drawn when it is opened
+    if ($('log').classList.contains('collapsed')) return;
     const entries = this.game.s.log.filter((e) => this.relevant(e)).slice(-60);
+    // unchanged: skip rebuilding the list, and the forced layout of scrolling it
+    if (entries.length === this.logShown.length && entries.every((e, i) => e === this.logShown[i])) return;
+    this.logShown = entries;
     $('log-list').innerHTML = entries
       .map((e) => `<li class="${e.kind}" ${e.tile !== undefined ? `data-tile="${e.tile}"` : ''}><span class="t">${shortYear(this.game.year(e.turn))}</span>${esc(e.text)}</li>`)
       .join('');
+    // scroll to the newest at the next frame, with its layout, rather than forcing one now
     const list = $('log-list');
-    list.scrollTop = list.scrollHeight;
+    requestAnimationFrame(() => (list.scrollTop = list.scrollHeight));
   }
 
   /** Turn sound effects on or off. */

@@ -271,7 +271,9 @@ function moveUnits(ctx: Ctx) {
   const free = military.filter((u) => g.unit(u.id) && !ctx.garrison.has(u.id));
   if (ctx.enemies.length && !ctx.p.isMinor) offensive(ctx, free);
 
-  // 4. everyone left: garrison duty or return home
+  // 4. everyone left: garrison duty or return home. Walking home captures
+  // nothing, so which cities are on the frontier holds for the whole step.
+  const front = new Map<number, boolean>();
   for (const u of military) {
     if (!g.unit(u.id) || u.moves <= 0) continue;
     const post = ctx.garrison.get(u.id);
@@ -286,17 +288,20 @@ function moveUnits(ctx: Ctx) {
       g.fortify(u);
       continue;
     }
-    const home = weakestCity(ctx) ?? nearestOwnCity(ctx, u.tile);
+    const home = weakestCity(ctx, front) ?? nearestOwnCity(ctx, u.tile);
     if (home && !moveAlong(g, u, home.tile)) g.fortify(u);
   }
 }
 
-function weakestCity(ctx: Ctx): City | undefined {
+/** The own city most short of defenders; `front` remembers which cities are on the frontier. */
+function weakestCity(ctx: Ctx, front: Map<number, boolean>): City | undefined {
   let best: City | undefined;
   let bestScore = Infinity;
   for (const c of ctx.cities) {
     if (!ctx.g.city(c.id) || c.owner !== ctx.pid) continue;
-    const s = militaryOn(ctx.g, c.tile, ctx.pid).length - desiredDefenders(ctx, c) - (frontier(ctx, c) ? 1 : 0);
+    let onFront = front.get(c.id);
+    if (onFront === undefined) front.set(c.id, (onFront = frontier(ctx, c)));
+    const s = militaryOn(ctx.g, c.tile, ctx.pid).length - desiredDefenders(ctx, c) - (onFront ? 1 : 0);
     if (s < bestScore) {
       bestScore = s;
       best = c;
@@ -520,7 +525,8 @@ function validSite(ctx: Ctx, t: number): boolean {
   const tile = g.map.tiles[t];
   if (TERRAIN[tile.t].water || tile.t === 'mountains') return false;
   if (tile.owner !== -1 && tile.owner !== pid) return false;
-  for (const c of g.s.cities) if (distance(g.map, c.tile, t) < 3) return false;
+  // no city within two tiles: 19 lookups rather than a distance to every city in the world
+  for (const n of tilesInRadius(g.map, t, 2)) if (g.cityAt(n)) return false;
   if (g.unitsAt(t).some((u) => u.owner !== pid)) return false;
   return true;
 }
