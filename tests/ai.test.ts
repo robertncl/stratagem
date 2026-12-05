@@ -3,6 +3,9 @@ import * as fs from 'node:fs';
 import { createGame } from '../src/core/setup';
 import { runAI, acceptsPeace } from '../src/core/ai/ai';
 import { invariantProblems } from '../src/core/bot/invariants';
+import { BUILDINGS, BUILDING_LIST } from '../src/core/data/buildings';
+import { TERRAIN } from '../src/core/data/terrain';
+import { canBuild } from '../src/core/rules/cities';
 
 function checkInvariants(g: ReturnType<typeof createGame>) {
   expect(invariantProblems(g)).toEqual([]);
@@ -55,5 +58,46 @@ describe('AI simulation', () => {
     expect(acceptsPeace(g, fr, g.humanId)).toBe(false); // too soon
     g.s.turn += 40;
     expect(acceptsPeace(g, fr, g.humanId)).toBe(true);
+  });
+});
+
+describe('AI economy', () => {
+  // a great power at peace, late enough that it no longer settles
+  const settled = () => {
+    const g = createGame({ seed: 3, humanNation: 'england' });
+    const fr = g.s.players.find((p) => p.nation === 'france')!;
+    g.s.turn = 200;
+    for (const u of g.unitsOf(fr.id)) if (u.type === 'settler') g.removeUnit(u);
+    return { g, fr, paris: g.capitalOf(fr.id)! };
+  };
+
+  it('builds what pays back fastest, and a wonder rather than nothing once everything is built', () => {
+    const { g, fr, paris } = settled();
+    for (const t of ['pottery', 'bronzeWorking', 'masonry', 'currency', 'writing']) g.grantTech(fr.id, t);
+    paris.build = null;
+    for (let i = 0; i < 3; i++) g.createUnit('spearman', fr.id, paris.tile);
+    runAI(g, fr.id);
+    expect(paris.build?.kind).toBe('building');
+    // with every building in place, the city takes on a wonder, not Wealth
+    paris.buildings.push(...BUILDING_LIST.filter((b) => !b.wonder && !b.project).map((b) => b.id));
+    paris.build = null;
+    runAI(g, fr.id);
+    expect(paris.build?.kind).toBe('building');
+    expect(BUILDINGS[(paris.build as { id: string }).id].wonder).toBe(true);
+  });
+
+  it('retires obsolete units at peace once the army is at strength', () => {
+    const { g, fr, paris } = settled();
+    g.grantTech(fr.id, 'bronzeWorking');
+    expect(canBuild(g, paris, { kind: 'unit', id: 'spearman' })).toBe(true);
+    // a crowd of levies, which the spearman has replaced
+    const field = g.map.tiles.findIndex((t, i) => t.owner === fr.id && !g.cityAt(i) && !TERRAIN[t.t].water && t.t !== 'mountains');
+    for (let i = 0; i < 30; i++) g.createUnit('levy', fr.id, field);
+    const before = g.unitsOf(fr.id).filter((u) => u.type === 'levy').length;
+    runAI(g, fr.id);
+    const after = g.unitsOf(fr.id).filter((u) => u.type === 'levy').length;
+    expect(after).toBeLessThan(before - 10);
+    // but every city keeps its garrison
+    for (const c of g.citiesOf(fr.id)) expect(g.unitsAt(c.tile).some((u) => u.owner === fr.id)).toBe(true);
   });
 });
