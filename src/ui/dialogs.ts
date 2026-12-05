@@ -20,6 +20,7 @@ import { DISSENT_PROD_PCT, HOLY_CITY, RELIGION_LIST, RELIGIONS } from '../core/d
 import { music } from './music/player';
 import { RESOURCES, ResourceId } from '../core/data/terrain';
 import { LUXURY_CULTURE, LUXURY_GOLD_PCT, luxuryKinds } from '../core/rules/resources';
+import { CULTURES, cultureOf } from './music/cultures';
 import { sfx } from './sfx/synth';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -147,7 +148,7 @@ function showOptions(h: MenuHandlers, inGame: boolean) {
   body.innerHTML = `
     <h2 class="menu-sub">Options</h2>
     <div class="opt-list">
-      ${row('opt-music', 'Music', music.enabled, music.volume, 'An orchestral score written as you play, in the style of your era; darker in wartime. <kbd>Shift</kbd>+<kbd>M</kbd>')}
+      ${row('opt-music', 'Music', music.enabled, music.volume, 'An orchestral score written as you play, in the style of your era and the manner of your people; darker in wartime. <kbd>Shift</kbd>+<kbd>M</kbd>')}
       ${row('opt-sfx', 'Sound effects', sfx.enabled, sfx.volume, 'Units, battles and events. <kbd>M</kbd>')}
     </div>
     <div class="row-end"><button data-act="back">Back</button></div>`;
@@ -238,6 +239,7 @@ function showNewGame(h: MenuHandlers, inGame: boolean) {
   };
   const detail = () => {
     const n = majorsOf(era).find((x) => x.id === chosen)!;
+    const culture = cultureOf(n.id);
     $('ng-detail').innerHTML = `
       ${leaderPortrait(n.id, 150)}
       <h2>${esc(n.leader.name)}</h2>
@@ -248,7 +250,10 @@ function showNewGame(h: MenuHandlers, inGame: boolean) {
         <dt>Capital</dt><dd>${esc(n.capital.name)}</dd>
         <dt>Trait</dt><dd>${esc(n.traitText.replace(/, starts with .*$/, '.'))}</dd>
         <dt>Starts with</dt><dd>${n.startTechs.map((t) => esc(TECHS[t].name)).join(', ')}</dd>
+        ${culture ? `<dt>Music</dt><dd>${esc(CULTURES[culture].blurb)}</dd>` : ''}
       </dl>`;
+    // out of a game, the menu plays the theme as the chosen realm would
+    if (!inGame) music.setScene({ kind: 'menu', culture });
   };
   realms();
   detail();
@@ -276,7 +281,10 @@ function showNewGame(h: MenuHandlers, inGame: boolean) {
       detail();
       return;
     }
-    if (el.closest('[data-act="back"]')) showMainMenu(h, inGame);
+    if (el.closest('[data-act="back"]')) {
+      if (!inGame) music.setScene({ kind: 'menu' });
+      showMainMenu(h, inGame);
+    }
     if (el.closest('[data-act="start"]')) {
       const diff = (document.getElementById('ng-diff') as HTMLSelectElement).value as Difficulty;
       const seedRaw = (document.getElementById('ng-seed') as HTMLInputElement).value;
