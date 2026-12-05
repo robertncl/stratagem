@@ -363,10 +363,12 @@ function tryAttack(ctx: Ctx, u: Unit, mode: 'opportunistic' | 'siege'): boolean 
     let score: number;
     if (isRanged(def)) score = pr.toDefender >= 6 ? pr.toDefender + (city ? 10 : 0) : -1;
     else {
-      const safe = pr.toAttacker < u.hp * 0.7;
-      const favourable = pr.toDefender > pr.toAttacker * (mode === 'siege' ? 0.75 : 1.35);
+      // storming a city takes some risk: an assault presses on against a weakened garrison
+      const safe = pr.toAttacker < u.hp * (mode === 'siege' ? 0.8 : 0.7);
+      const favourable = pr.toDefender > pr.toAttacker * (mode === 'siege' ? 0.75 : 1.35) || (mode === 'siege' && pr.toDefender >= target.hp * 0.5);
       if (!safe || (!kills && !favourable)) score = -1;
-      else score = pr.toDefender - pr.toAttacker + (kills ? 30 : 0) + (city && kills ? 50 : 0);
+      // the odds were weighed above; an assault ranks its blows by the harm they do
+      else score = pr.toDefender - (mode === 'siege' ? 0 : pr.toAttacker) + (kills ? 30 : 0) + (city && kills ? 50 : 0);
       if (mode === 'opportunistic' && u.hp < 50 && !kills) score = -1;
     }
     if (score > 0 && (!best || score > best.score)) best = { tile: t, score };
@@ -745,8 +747,17 @@ function chooseBuild(ctx: Ctx, city: City, defenders: number, desired: number): 
   // war footing
   const warTarget = Math.ceil(ctx.cities.length * 2.2 + p.aggression * 3);
   if (atWar && military < warTarget) {
-    const roll = g.rng.next();
     const siege = buildable(ctx, city, (d) => d.cls === 'siege');
+    // walls are broken by engines: keep a third of the field army in siege against a fortified target
+    const target = p.aiTarget !== undefined ? g.city(p.aiTarget) : undefined;
+    if (siege.length && target && target.buildings.some((b) => BUILDINGS[b].effects.defense)) {
+      const engines = allUnits.filter((u) => UNITS[u.type].cls === 'siege').length;
+      if (engines < military * 0.3) {
+        const u = unit(bestBy(siege, (d) => (d.ranged ?? 0) * (d.vsCity ?? 1)));
+        if (u) return u;
+      }
+    }
+    const roll = g.rng.next();
     const mounted = buildable(ctx, city, (d) => d.cls === 'mounted');
     const ranged = buildable(ctx, city, (d) => d.cls === 'ranged');
     let pick: UnitDef | undefined;
