@@ -76,14 +76,16 @@ describe('AI economy', () => {
     for (const t of ['pottery', 'bronzeWorking', 'masonry', 'currency', 'writing']) g.grantTech(fr.id, t);
     paris.build = null;
     for (let i = 0; i < 3; i++) g.createUnit('spearman', fr.id, paris.tile);
+    // read through a function: TypeScript would take the build to be null still
+    const build = () => g.city(paris.id)!.build;
     runAI(g, fr.id);
-    expect(paris.build?.kind).toBe('building');
+    expect(build()?.kind).toBe('building');
     // with every building in place, the city takes on a wonder, not Wealth
     paris.buildings.push(...BUILDING_LIST.filter((b) => !b.wonder && !b.project).map((b) => b.id));
     paris.build = null;
     runAI(g, fr.id);
-    expect(paris.build?.kind).toBe('building');
-    expect(BUILDINGS[(paris.build as { id: string }).id].wonder).toBe(true);
+    const item = build();
+    expect(item?.kind === 'building' && BUILDINGS[item.id].wonder).toBe(true);
   });
 
   it('retires obsolete units at peace once the army is at strength', () => {
