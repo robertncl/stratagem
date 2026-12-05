@@ -6,6 +6,8 @@ import { invariantProblems } from '../src/core/bot/invariants';
 import { BUILDINGS, BUILDING_LIST } from '../src/core/data/buildings';
 import { TERRAIN } from '../src/core/data/terrain';
 import { canBuild } from '../src/core/rules/cities';
+import { previewCombat } from '../src/core/rules/combat';
+import { distance } from '../src/core/hex';
 
 function checkInvariants(g: ReturnType<typeof createGame>) {
   expect(invariantProblems(g)).toEqual([]);
@@ -101,5 +103,51 @@ describe('AI economy', () => {
     expect(after).toBeLessThan(before - 10);
     // but every city keeps its garrison
     for (const c of g.citiesOf(fr.id)) expect(g.unitsAt(c.tile).some((u) => u.owner === fr.id)).toBe(true);
+  });
+});
+
+describe('AI warfare', () => {
+  const atWar = () => {
+    const g = createGame({ seed: 3, humanNation: 'england' });
+    const fr = g.s.players.find((p) => p.nation === 'france')!;
+    // late enough that France has stopped settling, so its cities turn to war
+    g.s.turn = 170;
+    for (const u of g.unitsOf(fr.id)) if (u.type === 'settler') g.removeUnit(u);
+    g.declareWar(fr.id, g.humanId);
+    return { g, fr, london: g.capitalOf(g.humanId)! };
+  };
+
+  it('brings siege engines against a walled city', () => {
+    const { g, fr, london } = atWar();
+    london.buildings.push('walls');
+    g.grantTech(fr.id, 'mathematics');
+    fr.aiTarget = london.id;
+    // every time, not by the luck of a roll
+    const paris = g.capitalOf(fr.id)!;
+    for (let i = 0; i < 10; i++) {
+      paris.build = null;
+      runAI(g, fr.id);
+      expect(g.city(paris.id)!.build).toEqual({ kind: 'unit', id: 'catapult' });
+    }
+  });
+
+  it('storms a weakened garrison even when the odds of one blow are poor', () => {
+    const { g, fr, london } = atWar();
+    london.buildings.push('walls');
+    // one battered defender behind the walls, three swordsmen at the gates
+    for (const u of g.unitsOf(g.humanId)) g.removeUnit(u);
+    const guard = g.createUnit('pikeman', g.humanId, london.tile);
+    guard.fortified = true;
+    guard.hp = 28;
+    const gates = g.map.tiles.map((_, i) => i).filter((i) => distance(g.map, i, london.tile) === 1 && !TERRAIN[g.map.tiles[i].t].water && !g.unitsAt(i).length);
+    const army = gates.slice(0, 3).map((t) => g.createUnit('swordsman', fr.id, t));
+    expect(army).toHaveLength(3);
+    // the old rule wanted better odds than this: more than three-quarters of the harm it takes
+    const pr = previewCombat(g, army[0], guard, false);
+    expect(pr.toDefender).toBeLessThan(pr.toAttacker * 0.75);
+    expect(pr.toDefender).toBeGreaterThanOrEqual(guard.hp * 0.5);
+    fr.aiTarget = london.id;
+    runAI(g, fr.id);
+    expect(g.unit(guard.id)?.hp ?? 0).toBeLessThan(28);
   });
 });
