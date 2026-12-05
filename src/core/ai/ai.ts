@@ -47,18 +47,7 @@ const SPACE_BUILDS = ['apolloProgram', 'spaceport', 'launchBooster', 'orbitalHab
 export function runAI(g: Game, pid: number) {
   const p = g.player(pid);
   if (!p.alive) return;
-  const ctx: Ctx = {
-    g,
-    pid,
-    p,
-    cities: g.citiesOf(pid),
-    enemies: g.enemiesOf(pid),
-    threat: new Map(),
-    myStrength: g.militaryStrength(pid),
-    reserved: [],
-    garrison: new Map(),
-    yields: new Map(),
-  };
+  const ctx = makeCtx(g, pid);
   computeThreat(ctx);
   if (!p.isMinor) diplomacy(ctx);
   else minorDiplomacy(ctx);
@@ -70,6 +59,26 @@ export function runAI(g: Game, pid: number) {
   retireObsolete(ctx);
   for (const city of ctx.cities) production(ctx, city);
   spendGold(ctx);
+}
+
+function makeCtx(g: Game, pid: number): Ctx {
+  return {
+    g,
+    pid,
+    p: g.player(pid),
+    cities: g.citiesOf(pid),
+    enemies: g.enemiesOf(pid),
+    threat: new Map(),
+    myStrength: g.militaryStrength(pid),
+    reserved: [],
+    garrison: new Map(),
+    yields: new Map(),
+  };
+}
+
+/** What a tech would be worth to a realm's AI now (see techWorth): for tests and tuning. */
+export function techValue(g: Game, pid: number, tech: string): number {
+  return techWorth(makeCtx(g, pid), tech);
 }
 
 // ------------------------------------------------------------------ helpers
@@ -234,13 +243,12 @@ function research(ctx: Ctx) {
   if (p.research) return;
   const options = g.availableTechs(pid);
   if (!options.length) return;
-  const militaryTechs = new Set(UNIT_LIST.filter((u) => u.tech).map((u) => u.tech!));
   let best: string | null = null;
   let bestScore = Infinity;
   for (const id of options) {
     const t = TECH_LIST.find((x) => x.id === id)!;
-    let s = t.cost * g.rng.range(0.75, 1.25);
-    if (militaryTechs.has(id)) s /= 1 + p.aggression * 0.6;
+    // cheap and useful first: the cost, shrunk by what the tech gives this realm
+    let s = (t.cost * g.rng.range(0.85, 1.15)) / (1 + techWorth(ctx, id) / 12);
     if (id === 'sailing' && ctx.cities.some((c) => isCoastal(g, c.tile))) s *= 0.8;
     if (SPACE_TECHS.includes(id)) s *= 0.7;
     if (s < bestScore) {
@@ -249,6 +257,35 @@ function research(ctx: Ctx) {
     }
   }
   if (best) g.setResearch(pid, best);
+}
+
+/**
+ * What a tech would give this realm, in rough yield points a turn: the
+ * buildings it opens, worth what they'd add in each of the realm's cities;
+ * units stronger than any the realm can train now (more so at war or for an
+ * aggressive realm), unless it lacks the resource they need; wonders; and
+ * the techs it leads on to.
+ */
+function techWorth(ctx: Ctx, tech: string): number {
+  const { g, p } = ctx;
+  let v = 0;
+  for (const b of BUILDING_LIST) {
+    if (b.tech !== tech || !g.inGame(b)) continue;
+    if (b.wonder) v += 3;
+    else if (!b.project) for (const c of ctx.cities) v += Math.max(0, buildingWorth(ctx, b.id, yieldsOf(ctx, c)));
+  }
+  const held = realmResources(g, ctx.pid);
+  const martial = (ctx.enemies.length ? 3 : 1) * (0.5 + p.aggression);
+  for (const d of UNIT_LIST) {
+    if (d.tech !== tech || !g.inGame(d) || !isMilitary(d) || d.strike) continue;
+    if (d.needs && !held.has(d.needs)) continue;
+    const power = (x: UnitDef) => x.attack + x.defense + (x.ranged ?? 0);
+    const now = UNIT_LIST.filter((x) => x.cls === d.cls && g.inGame(x) && (!x.tech || g.hasTech(ctx.pid, x.tech)) && (!x.needs || held.has(x.needs)));
+    const gain = power(d) - Math.max(0, ...now.map(power));
+    if (gain > 0) v += gain * martial;
+  }
+  v += TECH_LIST.filter((t) => t.prereqs.includes(tech) && g.inGame(t)).length * 0.5;
+  return v;
 }
 
 // -------------------------------------------------------------------- units

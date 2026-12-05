@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import { createGame } from '../src/core/setup';
-import { runAI, acceptsPeace } from '../src/core/ai/ai';
+import { runAI, acceptsPeace, techValue } from '../src/core/ai/ai';
+import { forgetResourceTiles } from '../src/core/rules/resources';
 import { invariantProblems } from '../src/core/bot/invariants';
 import { BUILDINGS, BUILDING_LIST } from '../src/core/data/buildings';
 import { TERRAIN } from '../src/core/data/terrain';
@@ -149,5 +150,27 @@ describe('AI warfare', () => {
     fr.aiTarget = london.id;
     runAI(g, fr.id);
     expect(g.unit(guard.id)?.hp ?? 0).toBeLessThan(28);
+  });
+});
+
+describe('AI research', () => {
+  it('values a tech by what it gives this realm', () => {
+    const g = createGame({ seed: 3, humanNation: 'england' });
+    const fr = g.s.players.find((p) => p.nation === 'france')!;
+    // the Horseman is worth having with horses in the realm, and nothing without
+    expect(techValue(g, fr.id, 'horsebackRiding')).toBeGreaterThan(0.5);
+    for (const t of g.map.tiles) if (t.owner === fr.id && t.res === 'horses') t.res = null;
+    forgetResourceTiles(g.map);
+    const without = techValue(g, fr.id, 'horsebackRiding');
+    expect(without).toBeLessThan(1);
+    // military techs weigh more at war
+    const peace = techValue(g, fr.id, 'bronzeWorking');
+    g.declareWar(fr.id, g.humanId);
+    expect(techValue(g, fr.id, 'bronzeWorking')).toBeGreaterThan(peace);
+    // the Granary pays in every city: a realm of more cities values Pottery more
+    const one = techValue(g, fr.id, 'pottery');
+    const site = g.map.tiles.findIndex((t, i) => t.owner === -1 && !TERRAIN[t.t].water && distance(g.map, i, g.capitalOf(fr.id)!.tile) === 5);
+    g.createCity(fr.id, site, 3);
+    expect(techValue(g, fr.id, 'pottery')).toBeGreaterThan(one);
   });
 });
