@@ -1,7 +1,7 @@
 // Computer opponents. Each AI turn: diplomacy → research → units → production → gold.
 // The AI sees the whole map (no fog) but limits its plans by distance.
 
-import { BUILDINGS } from '../data/buildings';
+import { BUILDINGS, BUILDING_LIST } from '../data/buildings';
 import { TECH_LIST } from '../data/techs';
 import { RESOURCES, ResourceId, TERRAIN } from '../data/terrain';
 import { UNITS, UNIT_LIST, UnitDef, isMilitary, isRanged } from '../data/units';
@@ -67,6 +67,7 @@ export function runAI(g: Game, pid: number) {
   moveUnits(ctx);
   nuclearStrikes(ctx);
   ctx.cities = g.citiesOf(pid);
+  retireObsolete(ctx);
   for (const city of ctx.cities) production(ctx, city);
   spendGold(ctx);
 }
@@ -712,7 +713,7 @@ function chooseBuild(ctx: Ctx, city: City, defenders: number, desired: number): 
   }
 
   const allUnits = g.unitsOf(pid);
-  const military = allUnits.filter((u) => isMilitary(UNITS[u.type]) && UNITS[u.type].cls !== 'recon').length;
+  const military = countMilitary(ctx);
   const settlers = allUnits.filter((u) => u.type === 'settler').length;
   const settlersBuilding = ctx.cities.filter((c) => c.build?.kind === 'unit' && c.build.id === 'settler').length;
   const atWar = ctx.enemies.length > 0;
@@ -798,52 +799,144 @@ function chooseBuild(ctx: Ctx, city: City, defenders: number, desired: number): 
     if (wonders.length) return g.rng.pick(wonders);
   }
 
-  // infrastructure
+  // infrastructure: the building that pays back its cost fastest in this city,
+  // with the defences a frontier city needs
   const front = frontier(ctx, city);
-  const priorities: [string, boolean][] = [
-    ['granary', city.pop >= 2],
-    ['walls', front && (atWar || g.s.turn > 40)],
-    ['library', true],
-    ['market', true],
-    ['harbor', true],
-    ['temple', city.pop >= 3],
-    ['barracks', atWar && p.aggression > 0.5],
-    ['aqueduct', city.pop >= 5],
-    ['workshop', true],
-    ['university', true],
-    ['bank', true],
-    ['castle', front],
-    ['printingHouse', true],
-    ['observatory', true],
-    ['arsenal', atWar],
-    ['missileShield', (city.isCapital || city.pop >= 10) && nuclearPowers(g).some((x) => x !== pid)],
-    ['publicSchool', true],
-    ['factory', true],
-    ['railwayStation', true],
-    ['hospital', city.pop >= 6],
-    ['powerPlant', true],
-    ['stockExchange', true],
-    ['researchLab', true],
-    ['supermarket', city.pop >= 8],
-    ['broadcastTower', city.pop >= 8],
-    ['nuclearPlant', true],
-  ];
+  const defences: Record<string, boolean> = {
+    walls: front && (atWar || g.s.turn > 40),
+    castle: front,
+    barracks: atWar && p.aggression > 0.5,
+    arsenal: atWar,
+    missileShield: (city.isCapital || city.pop >= 10) && nuclearPowers(g).some((x) => x !== pid),
+  };
   const peaceTarget = Math.ceil(ctx.cities.length * 1.4 + p.aggression * 2);
   if (military < peaceTarget * 0.7) {
     const d = bestDef();
     if (d) return d;
   }
-  for (const [id, cond] of priorities) {
-    if (!cond) continue;
-    const b = building(id);
-    if (b) return b;
+  let best: BuildItem | null = null;
+  let bestRate = 0;
+  for (const b of BUILDING_LIST) {
+    if (b.wonder || b.project) continue;
+    const guard = defences[b.id];
+    if (guard === false) continue;
+    const item: BuildItem = { kind: 'building', id: b.id };
+    if (!canBuild(g, city, item)) continue;
+    // defences are worth a few points of yield to a city that needs them
+    const worth = guard ? (atWar ? 6 : 3) : buildingWorth(ctx, b.id, yields);
+    const rate = worth / b.cost;
+    if (worth > 0.5 && rate > bestRate) {
+      bestRate = rate;
+      best = item;
+    }
   }
+  if (best) return best;
+
+  // nothing left worth building: put the city to a wonder, or modernise the army
+  if (yields.prod >= 6) {
+    const wonder = availableBuilds(g, city).find(
+      (b) => b.kind === 'building' && BUILDINGS[b.id].wonder && !ctx.cities.some((c) => c !== city && c.build?.kind === 'building' && c.build.id === b.id),
+    );
+    if (wonder) return wonder;
+  }
+  const replacement = modernReplacement(ctx, city, atWar ? warTarget : peaceTarget);
+  if (replacement) return { kind: 'unit', id: replacement.id };
   if (military < (p.gold > 300 ? warTarget : peaceTarget)) {
     const pick = bestBy(buildable(ctx, city, (d) => d.cls === 'melee' || d.cls === 'mounted'), (d) => d.attack + d.defense);
     const u = unit(pick);
     if (u) return u;
   }
   return { kind: 'wealth' };
+}
+
+/**
+ * What a building adds to this city each turn, in rough yield points, less its
+ * upkeep: its yields, its percentages of what the city makes, and its bonuses
+ * on the water and resource tiles the city works.
+ */
+function buildingWorth(ctx: Ctx, id: string, y: CityYields): number {
+  const { g } = ctx;
+  const b = BUILDINGS[id];
+  const fx = b.effects;
+  // food counts for more in a city that grows slowly
+  const food = y.surplus <= 2 ? 1.6 : 1.1;
+  let v = (fx.food ?? 0) * food + (fx.prod ?? 0) * 1.4 + (fx.gold ?? 0) + (fx.sci ?? 0) * 1.8 + (fx.culture ?? 0) * 0.4 + (fx.faith ?? 0) * 0.3;
+  v += (fx.prodPct ?? 0) * y.prod * 1.4 + (fx.goldPct ?? 0) * y.gold + (fx.sciPct ?? 0) * y.sci * 1.8;
+  if (fx.waterFood || fx.resources) {
+    for (const t of y.worked) {
+      const tile = g.map.tiles[t];
+      if (fx.waterFood && TERRAIN[tile.t].water) v += fx.waterFood * food;
+      const r = fx.resources;
+      if (r && tile.res && r.on.includes(tile.res)) v += (r.food ?? 0) * food + (r.prod ?? 0) * 1.4 + (r.gold ?? 0);
+    }
+  }
+  return v - b.upkeep;
+}
+
+function countMilitary(ctx: Ctx): number {
+  return ctx.g.unitsOf(ctx.pid).filter((u) => isMilitary(UNITS[u.type]) && UNITS[u.type].cls !== 'recon' && !UNITS[u.type].strike).length;
+}
+
+/** Unit types each type is replaced by, directly or down the line (levy → spearman → pikeman …). */
+const successors = new Map<string, Set<string>>();
+function laterThan(type: string): Set<string> {
+  let out = successors.get(type);
+  if (!out) {
+    out = new Set();
+    const queue = [type];
+    while (queue.length) {
+      const t = queue.pop()!;
+      for (const d of UNIT_LIST) if (d.replaces?.includes(t) && !out.has(d.id)) (out.add(d.id), queue.push(d.id));
+    }
+    successors.set(type, out);
+  }
+  return out;
+}
+
+/** The unit types the realm has that something it can now train has replaced. */
+function obsoleteUnits(ctx: Ctx, city: City): Unit[] {
+  const { g } = ctx;
+  const can = new Map<string, boolean>();
+  const trainable = (id: string) => {
+    let v = can.get(id);
+    if (v === undefined) can.set(id, (v = canBuild(g, city, { kind: 'unit', id })));
+    return v;
+  };
+  return g.unitsOf(ctx.pid).filter((u) => isMilitary(UNITS[u.type]) && [...laterThan(u.type)].some(trainable));
+}
+
+/**
+ * A modern unit to stand in for an obsolete one, while the realm's army,
+ * not counting its obsolete units, is short of `target`.
+ */
+function modernReplacement(ctx: Ctx, city: City, target: number): UnitDef | undefined {
+  const training = ctx.cities.filter((c) => c.build?.kind === 'unit' && isMilitary(UNITS[c.build.id])).length;
+  if (training >= Math.ceil(ctx.cities.length / 3)) return undefined;
+  const old = obsoleteUnits(ctx, city);
+  if (!old.length || countMilitary(ctx) - old.length + training >= target) return undefined;
+  const cls = old[0] && UNITS[old[0].type].cls;
+  return bestBy(buildable(ctx, city, (d) => d.cls === cls && !d.strike), (d) => d.attack + d.defense + (d.ranged ?? 0));
+}
+
+/**
+ * Stand down obsolete units once the army is at strength without them: they
+ * cost upkeep and would lose to anything modern. Not while the realm is at war.
+ */
+function retireObsolete(ctx: Ctx) {
+  const { g, p } = ctx;
+  if (ctx.enemies.length || !ctx.cities.length || p.isMinor) return;
+  const target = Math.ceil(ctx.cities.length * 1.4 + p.aggression * 2);
+  let spare = countMilitary(ctx) - target;
+  if (spare <= 0) return;
+  const old = obsoleteUnits(ctx, ctx.cities[0]).sort((a, b) => UNITS[a.type].cost - UNITS[b.type].cost);
+  for (const u of old) {
+    if (spare <= 0) break;
+    // never empty a city
+    const city = g.cityAt(u.tile);
+    if (city && militaryOn(g, u.tile, ctx.pid).length <= desiredDefenders(ctx, city)) continue;
+    g.disband(u);
+    spare--;
+  }
 }
 
 // --------------------------------------------------------------------- gold
