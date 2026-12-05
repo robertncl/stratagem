@@ -758,8 +758,15 @@ table.grid tr[data-city]:hover td { background: rgb(255 255 255 / 0.05); }
   box-shadow: var(--frame);
   z-index: 6;
   font-size: 13.5px;
+  /* the longer steps scroll rather than run off a small screen */
+  max-height: calc(100vh - 140px);
+  overflow-y: auto;
 }
 #coach[hidden] { display: none; }
+/* with a unit selected, stop short of its orders (Fortify, Sleep …) in the corner below */
+body:has(#selection:not([hidden])) #coach { max-height: max(240px, calc(100vh - 450px)); }
+#coach ul { margin: 0 0 7px; padding-left: 18px; }
+#coach li { margin: 2px 0; }
 #coach h2 { font: 600 16px var(--display); letter-spacing: 0.06em; color: var(--gold-bright); margin: 2px 0 6px; }
 #coach p { margin: 0 0 7px; }
 .tut-head { display: flex; align-items: center; justify-content: space-between; }
@@ -772,7 +779,7 @@ table.grid tr[data-city]:hover td { background: rgb(255 255 255 / 0.05); }
 .tut-dots i.past { background: var(--gold); }
 .tut-dots i.now { background: var(--gold-bright); }
 .tut-glow { animation: tutglow 1.3s ease-in-out infinite; position: relative; z-index: 7; }
-.research-meter.tut-glow { position: absolute; }
+.research-meter.tut-glow, #topbar.tut-glow, #city-panel.tut-glow { position: absolute; }
 @keyframes tutglow { 50% { box-shadow: 0 0 0 4px rgb(143 227 255 / 0.55), 0 0 18px rgb(143 227 255 / 0.5); } }
 @media (prefers-reduced-motion: reduce) {
   .tut-glow { animation: none; box-shadow: 0 0 0 3px rgb(143 227 255 / 0.7); }

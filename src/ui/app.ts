@@ -160,6 +160,7 @@ export class App {
       centerOn: (tile) => this.renderer.centerOn(tile),
       refresh: () => this.refresh(),
       toast: (text, ms) => this.toast(text, ms),
+      isOpen: (id) => (document.getElementById(id) as HTMLDialogElement | null)?.open ?? false,
     });
     t.onClose = () => {
       if (this.tutorial === t) this.tutorial = null;
