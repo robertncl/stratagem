@@ -1,6 +1,6 @@
 // Resources as more than a good tile: what a realm holds within its borders.
 // Iron and horses are strategic: some units can only be trained by a realm
-// that has them.
+// that has them. Luxuries enrich the whole realm, by how many kinds it holds.
 
 import { RESOURCES, ResourceId, TERRAIN, TerrainId } from '../data/terrain';
 import { UNIT_LIST, UnitDef } from '../data/units';
@@ -65,6 +65,22 @@ export function lockedUnits(g: Game, pid: number): { def: UnitDef; res: Resource
     if (!res) continue;
     if (UNIT_LIST.some((o) => o.replaces?.includes(def.id) && known(o))) continue;
     out.push({ def, res });
+  }
+  return out;
+}
+
+/** Each kind of luxury a realm holds adds this much gold in every city… */
+export const LUXURY_GOLD_PCT = 0.05;
+/** …and this much culture in its capital. */
+export const LUXURY_CULTURE = 1;
+
+/** The kinds of luxury inside a realm's borders: a second vineyard adds nothing but its own tile. */
+export function luxuryKinds(g: Game, pid: number): ResourceId[] {
+  const tiles = g.s.map.tiles;
+  const out: ResourceId[] = [];
+  for (const t of resourceTiles(g.s.map)) {
+    const tile = tiles[t];
+    if (tile.owner === pid && tile.res && RESOURCES[tile.res].kind === 'luxury' && !out.includes(tile.res)) out.push(tile.res);
   }
   return out;
 }

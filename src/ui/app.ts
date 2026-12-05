@@ -25,7 +25,7 @@ import { DISSENT_PROD_PCT, RELIGIONS } from '../core/data/religions';
 import { faithShares, faithYields, holyReligion, preachTargets } from '../core/rules/religion';
 import { faithIcon } from './render/faith';
 import { spaceStatus } from '../core/rules/space';
-import { lockedUnits } from '../core/rules/resources';
+import { LUXURY_CULTURE, LUXURY_GOLD_PCT, lockedUnits, luxuryKinds } from '../core/rules/resources';
 import { cannotStrike, FALLOUT_TURNS, SHIELD_CHANCE, strikePreview } from '../core/rules/nuclear';
 import { isSeismic, volcanoTile } from '../core/rules/disasters';
 import { VOLCANOES } from '../core/data/disasters';
@@ -700,6 +700,10 @@ export class App {
     const y = tileYield(g, tile);
     const parts: string[] = [];
     parts.push(`<h4>${TERRAIN[t.t].name}${t.river ? ' · River' : ''}${t.res ? ` · ${RESOURCES[t.res].name}` : ''}</h4>`);
+    if (t.res && RESOURCES[t.res].kind === 'luxury') {
+      const kinds = luxuryKinds(g, this.me);
+      parts.push(`<div class="muted">Luxury: each kind in your borders adds +${Math.round(LUXURY_GOLD_PCT * 100)}% gold in every city and +${LUXURY_CULTURE} culture in your capital${kinds.includes(t.res) ? ` (you have ${RESOURCES[t.res].name})` : ''}.</div>`);
+    }
     if (t.res && RESOURCES[t.res].kind === 'strategic') parts.push(`<div class="muted">Strategic: ${RESOURCES[t.res].name} in your borders lets you train ${unitsNeeding(g, t.res)}.</div>`);
     parts.push(`<div><span class="ico food"></span> ${y.food} &nbsp;<span class="ico prod"></span> ${y.prod} &nbsp;<span class="ico gold"></span> ${y.gold}${TERRAIN[t.t].defense ? ` &nbsp;· defence ${TERRAIN[t.t].defense > 0 ? '+' : ''}${Math.round(TERRAIN[t.t].defense * 100)}%` : ''}</div>`);
     if (t.fallout) parts.push(`<div class="neg">☢ Fallout: no yields for ${t.fallout} more turn${t.fallout > 1 ? 's' : ''}</div>`);

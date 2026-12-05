@@ -15,7 +15,7 @@ import { AI_LAUNCH_COOLDOWN, FALLOUT_TURNS, SHIELD_CHANCE, SHIELD_RANGE } from '
 import { FLIGHT_TURNS } from '../core/rules/space';
 import { MAX_BORDER_RADIUS, WORK_RADIUS, growthThreshold } from '../core/rules/cities';
 import { MAX_TURNS } from '../core/setup';
-import { STRATEGIC_REACH } from '../core/rules/resources';
+import { LUXURY_CULTURE, LUXURY_GOLD_PCT, STRATEGIC_REACH } from '../core/rules/resources';
 import { DISASTER_GRACE_TURNS, DISASTER_LIST, DISASTER_SCALE } from '../core/data/disasters';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -37,6 +37,8 @@ function classicalCalendarText(): string {
 export const CONSTANTS: Record<string, string | number> = {
   MAX_TURNS,
   STRATEGIC_REACH,
+  LUXURY_GOLD_PCT: Math.round(LUXURY_GOLD_PCT * 100),
+  LUXURY_CULTURE,
   CLASSICAL_TURNS: START_ERAS.classical.maxTurns,
   CLASSICAL_START: formatYear(START_ERAS.classical.startYear),
   CLASSICAL_CALENDAR: classicalCalendarText(),
@@ -176,11 +178,15 @@ export function terrainTable(): TableSpec {
 export function resourcesTable(): TableSpec {
   return {
     id: 't-resources',
-    caption: 'Resources add to the yield of the tile they sit on; strategic ones also let a realm train certain units',
+    caption: 'Resources add to the yield of the tile they sit on; strategic ones also let a realm train certain units, and each kind of luxury enriches the whole realm',
     head: [{ label: 'Resource' }, { label: 'Kind' }, { label: 'Found on' }, { label: 'Food', num: true }, { label: 'Production', num: true }, { label: 'Gold', num: true }],
     rows: Object.values(RESOURCES).map((r) => [
       `<span class="swatch" style="background:${r.color}"></span> ${esc(r.name)}`,
-      r.kind === 'strategic' ? `Strategic<br><small class="muted">${UNIT_LIST.filter((u) => u.needs === r.id).map((u) => esc(u.name)).join(', ')}</small>` : r.kind === 'luxury' ? 'Luxury' : 'Bonus',
+      r.kind === 'strategic'
+        ? `Strategic<br><small class="muted">${UNIT_LIST.filter((u) => u.needs === r.id).map((u) => esc(u.name)).join(', ')}</small>`
+        : r.kind === 'luxury'
+          ? `Luxury<br><small class="muted">+${Math.round(LUXURY_GOLD_PCT * 100)}% gold, +${LUXURY_CULTURE} capital culture</small>`
+          : 'Bonus',
       r.terrains.map((t) => TERRAIN[t].name).join(', '),
       r.food ? signed(r.food) : '—',
       r.prod ? signed(r.prod) : '—',

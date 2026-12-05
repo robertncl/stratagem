@@ -31,12 +31,13 @@ interface Ctx {
   yields: Map<number, CityYields>;
   /** the realm's two most productive cities, ranked once per turn */
   workshops?: City[];
-  /** strategic resources the realm has none of, worked out when first needed */
-  lacking?: Set<ResourceId>;
+  /** what a city site gains for each resource the realm has none of, worked out when first needed */
+  lacking?: Map<ResourceId, number>;
 }
 
-/** Bonus to a city site for each strategic resource the realm lacks within its reach. */
+/** Bonus to a city site for each strategic resource, or kind of luxury, the realm lacks within its reach. */
 const STRATEGIC_SITE_BONUS = 9;
+const LUXURY_SITE_BONUS = 4;
 
 const MAX_PATH_NODES = 2500;
 const SPACE_TECHS = ['spaceFlight', 'satellites', 'robotics', 'fusion'];
@@ -493,24 +494,30 @@ function siteValue(ctx: Ctx, t: number): number {
   if (isCoastal(g, t)) v += 3;
   if (g.map.tiles[t].river) v += 2;
   if (g.map.tiles[t].t === 'hills') v += 2;
-  // a site that brings in iron or horses the realm has none of
+  // a site that brings in iron, horses or a luxury the realm has none of
   if (!ctx.p.isMinor) {
-    const lacking = (ctx.lacking ??= lackingStrategic(ctx));
+    const lacking = (ctx.lacking ??= lackingResources(ctx));
     if (lacking.size) {
       const found = new Set<ResourceId>();
       for (const n of tilesInRadius(g.map, t, 2)) {
         const tile = g.map.tiles[n];
         if (tile.res && lacking.has(tile.res) && (tile.owner === -1 || tile.owner === pid)) found.add(tile.res);
       }
-      v += found.size * STRATEGIC_SITE_BONUS;
+      for (const r of found) v += lacking.get(r)!;
     }
   }
   return v;
 }
 
-function lackingStrategic(ctx: Ctx): Set<ResourceId> {
+function lackingResources(ctx: Ctx): Map<ResourceId, number> {
   const held = realmResources(ctx.g, ctx.pid);
-  return new Set((Object.keys(RESOURCES) as ResourceId[]).filter((r) => RESOURCES[r].kind === 'strategic' && !held.has(r)));
+  const out = new Map<ResourceId, number>();
+  for (const r of Object.keys(RESOURCES) as ResourceId[]) {
+    if (held.has(r)) continue;
+    if (RESOURCES[r].kind === 'strategic') out.set(r, STRATEGIC_SITE_BONUS);
+    else if (RESOURCES[r].kind === 'luxury') out.set(r, LUXURY_SITE_BONUS);
+  }
+  return out;
 }
 
 function validSite(ctx: Ctx, t: number): boolean {
