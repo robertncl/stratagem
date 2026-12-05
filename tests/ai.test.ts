@@ -2,24 +2,10 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import { createGame } from '../src/core/setup';
 import { runAI, acceptsPeace } from '../src/core/ai/ai';
-import { TERRAIN } from '../src/core/data/terrain';
-import { terrainAllowed } from '../src/core/rules/movement';
+import { invariantProblems } from '../src/core/bot/invariants';
 
 function checkInvariants(g: ReturnType<typeof createGame>) {
-  const owners = new Map<number, number>();
-  for (const u of g.s.units) {
-    expect(g.player(u.owner).alive).toBe(true);
-    expect(terrainAllowed(g, u.owner, u.tile)).toBe(true);
-    expect(g.unitsAt(u.tile)).toContain(u);
-    const o = owners.get(u.tile);
-    if (o !== undefined) expect(o).toBe(u.owner);
-    owners.set(u.tile, u.owner);
-  }
-  for (const c of g.s.cities) {
-    expect(TERRAIN[g.map.tiles[c.tile].t].water).toBe(false);
-    expect(g.map.tiles[c.tile].owner).toBe(c.owner);
-    for (const u of g.unitsAt(c.tile)) expect(u.owner).toBe(c.owner);
-  }
+  expect(invariantProblems(g)).toEqual([]);
 }
 
 describe('AI simulation', () => {

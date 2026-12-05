@@ -1,5 +1,7 @@
 // UI controller: input, selection, HUD panels and the turn flow.
 
+import { Bot } from '../core/bot/bot';
+import { invariantProblems } from '../core/bot/invariants';
 import { runAI } from '../core/ai/ai';
 import { BUILDINGS, buildingText } from '../core/data/buildings';
 import { TECHS } from '../core/data/techs';
@@ -91,6 +93,9 @@ export class App {
   private attackable = new Set<number>();
   private frame = 0;
   private busy = false;
+  /** a bot playing the human's realm, for testing (see autoplay) */
+  private autopilot: Bot | null = null;
+  private turnDone: (() => void) | null = null;
   /** the end-of-turn autosave, waiting for the browser to be idle */
   private autosave: (() => void) | null = null;
   /** the log entries the event log is showing */
@@ -1239,10 +1244,14 @@ export class App {
     this.notes = this.turnEvents.filter((e) => this.relevant(e) && (e.kind !== 'info' || e.players.includes(this.me))).slice(-MAX_NOTES).reverse();
     this.turnEvents = [];
     const disaster = this.showDisasters();
-    if (this.checkWinner()) return;
+    if (this.checkWinner()) {
+      this.turnDone?.();
+      return;
+    }
     const sounds: SfxId[] = disaster ? [disaster, ...cues] : cues;
     if (!struck) sfx.sequence(sounds.length ? sounds.slice(0, 3) : ['turn']);
     // peace offers from AIs
+    this.autopilot?.answerProposals();
     for (const prop of [...g.s.proposals]) {
       if (prop.to !== this.me) continue;
       g.s.proposals = g.s.proposals.filter((x) => x !== prop);
@@ -1258,10 +1267,44 @@ export class App {
     this.computeReach();
     this.refresh();
     const p = g.player(this.me);
-    if (!p.research && g.availableTechs(this.me).length && this.researchPrompted !== g.s.turn) {
+    if (!this.autopilot && !p.research && g.availableTechs(this.me).length && this.researchPrompted !== g.s.turn) {
       this.researchPrompted = g.s.turn;
       this.openTech();
     }
+    this.turnDone?.();
+  }
+
+  /**
+   * For testing: a bot plays the human's realm for up to `turns` turns through
+   * the interface, which draws every turn. Rules are checked after each turn;
+   * the problems found, and any errors thrown, come back.
+   */
+  async autoplay(turns = 50): Promise<{ turns: number; problems: string[] }> {
+    const bot = new Bot(this.game, this.me);
+    this.autopilot = bot;
+    const problems: string[] = [];
+    const onError = (e: ErrorEvent | PromiseRejectionEvent) => problems.push(`turn ${this.game.s.turn}: ${'message' in e ? e.message : String(e.reason)}`);
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onError);
+    let played = 0;
+    try {
+      for (; played < turns && !this.game.s.winner && problems.length < 20; played++) {
+        bot.rebind(this.game);
+        bot.playTurn();
+        this.refresh();
+        const done = new Promise<void>((resolve) => (this.turnDone = resolve));
+        this.endTurn();
+        await done;
+        await new Promise((r) => requestAnimationFrame(r));
+        for (const p of invariantProblems(this.game)) problems.push(`turn ${this.game.s.turn}: ${p}`);
+      }
+    } finally {
+      this.autopilot = null;
+      this.turnDone = null;
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onError);
+    }
+    return { turns: played, problems };
   }
 
   // ---------------------------------------------------------- super weapons

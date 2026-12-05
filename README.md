@@ -110,8 +110,11 @@ npm run preview    # serves dist/ at http://localhost:4173
 
 ```sh
 npm test           # unit tests plus a full all-AI game (up to 200 turns of the 325) with invariant checks
+npm run bot        # a bot plays the human realm through whole games in both eras (a few minutes)
 npm run typecheck
 ```
+
+**Bot player.** `src/core/bot/` holds a bot that plays the human's realm with the same commands the interface gives a person: research and research goals, builds, city focus, buying, multi-turn moves, attacks, founding cities, preaching, answering peace offers and declaring war. `playThrough()` plays a game with it against the AI. After every turn it checks the rules that must always hold (`invariantProblems()`), and it saves and reloads along the way. `npm test` plays 90 turns; `npm run bot` plays five whole games and prints a line for each. In the browser, open `/?autoplay=325&nation=england&seed=7` (optionally with `&era=classical`), or call `stratagem.autoplay(50)` in a game: the bot plays through the real interface, which draws every turn, and reports rule breaks and errors in the console.
 
 To save that all-AI game's timeline and war log to a file, set `STRATAGEM_SIM_OUT=/path/to/out.txt` when you run `npm test`. In the browser, `window.stratagem` holds the running `App`, and `window.stratagem.game` the current `Game`, for poking at from the console.
 
@@ -130,6 +133,7 @@ src/core/            pure game logic: no DOM, runs headless
   game.ts            Game: state, caches, actions, turn cycle, victory
   setup.ts           new-game creation
   ai/ai.ts           computer players
+  bot/               a bot for the human seat, rule checks and whole-game playthroughs (testing)
 src/ui/
   app.ts             App: input, HUD, selection, city panel, turn flow
   sfx/               sound effects: which cue goes with what (cues.ts), Web Audio synthesis (synth.ts)
