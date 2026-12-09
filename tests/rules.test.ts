@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/core/setup';
 import { Game } from '../src/core/game';
-import { findPath, moveCost, stepCost } from '../src/core/rules/movement';
+import { enterKind, findPath, moveCost, stepCost } from '../src/core/rules/movement';
+import { UNITS } from '../src/core/data/units';
 import { computeCityYields, availableBuilds, chooseWorkedTiles, focusWeights, tileYield } from '../src/core/rules/cities';
 import { neighbors, distance } from '../src/core/hex';
 import { lonLatToTile, nearestLandTile } from '../src/core/map/mapgen';
@@ -70,6 +71,69 @@ describe('movement', () => {
         expect(wrong, era).toEqual([]);
       }
     }
+  });
+
+  it('finds the quickest path: the same arrival as an exhaustive search', () => {
+    const g = createGame({ seed: 11, humanNation: null });
+    for (const p of g.majors()) p.techs.push('sailing');
+    const M = 99;
+    const arrive = (u: (typeof g.s.units)[number], path: { tile: number }[]) => {
+      const cost = stepCost(g, u);
+      const max = UNITS[u.type].moves;
+      let turn = u.moves > 0 ? 0 : 1;
+      let left = u.moves > 0 ? u.moves : max;
+      let from = u.tile;
+      for (const { tile } of path) {
+        if (left <= 0) (turn++, (left = max));
+        const c = cost(from, tile);
+        left = c >= M ? 0 : Math.max(0, left - c);
+        from = tile;
+      }
+      return turn * 100 - left;
+    };
+    // Dijkstra over every (tile, turn, moves left) state the pathfinder could reach
+    const exhaustive = (u: (typeof g.s.units)[number], target: number) => {
+      const cost = stepCost(g, u);
+      const max = UNITS[u.type].moves;
+      const best = new Map<number, number>([[u.tile, u.moves > 0 ? -u.moves : 100 - max]]);
+      const open = [u.tile];
+      while (open.length) {
+        let i = 0;
+        for (let j = 1; j < open.length; j++) if (best.get(open[j])! < best.get(open[i])!) i = j;
+        const t = open.splice(i, 1)[0];
+        const key = best.get(t)!;
+        if (t === target) return key;
+        for (const n of neighbors(g.map, t)) {
+          const kind = enterKind(g, u, n);
+          if (kind === null || (kind !== 'move' && n !== target)) continue;
+          let turn = Math.ceil(key / 100) + 0;
+          let left = turn * 100 - key;
+          if (left <= 0) (turn++, (left = max));
+          const c = cost(t, n);
+          left = c >= M ? 0 : Math.max(0, left - c);
+          const k = turn * 100 - left;
+          if ((best.get(n) ?? Infinity) <= k) continue;
+          if (!best.has(n)) open.push(n);
+          best.set(n, k);
+        }
+      }
+      return null;
+    };
+    const units = g.s.units.filter((u) => !g.player(u.owner).isMinor);
+    let checked = 0;
+    for (const u of units) {
+      // one unit in three has moved already this turn
+      if (u.id % 3 === 0) u.moves = u.id % 2;
+      for (let target = u.tile % 7; target < g.map.tiles.length; target += 7) {
+        if (distance(g.map, u.tile, target) > 10) continue;
+        const path = findPath(g, u, target, { maxNodes: 1e9 });
+        const want = exhaustive(u, target);
+        expect(path === null, `${u.type} → ${target}`).toBe(want === null);
+        if (path && want !== null) expect(arrive(u, path), `${u.type} → ${target}`).toBe(want);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(500);
   });
 
   it('moves units and spends movement', () => {
