@@ -7,7 +7,7 @@ import { RESOURCES, ResourceId, TERRAIN } from '../data/terrain';
 import { UNITS, UNIT_LIST, UnitDef, isMilitary, isRanged } from '../data/units';
 import type { Game } from '../game';
 import { distance, tilesInRadius } from '../hex';
-import { availableBuilds, buyCost, canBuild, CityYields, computeCityYields, isCoastal, tileYield } from '../rules/cities';
+import { buyCost, canBuild, CityYields, computeCityYields, isCoastal, tileYield } from '../rules/cities';
 import { bestDefender, previewCombat } from '../rules/combat';
 import { enterKind, findPath } from '../rules/movement';
 import { cannotPreach, holyReligion } from '../rules/religion';
@@ -33,6 +33,10 @@ interface Ctx {
   workshops?: City[];
   /** what a city site gains for each resource the realm has none of, worked out when first needed */
   lacking?: Map<ResourceId, number>;
+  /** the realm's units during the production phase, when none are trained, lost or moved (see runAI) */
+  units?: Unit[];
+  /** how many of them count as the army (see countMilitary), worked out when first needed */
+  military?: number;
 }
 
 /** Bonus to a city site for each strategic resource, or kind of luxury, the realm lacks within its reach. */
@@ -57,6 +61,7 @@ export function runAI(g: Game, pid: number) {
   nuclearStrikes(ctx);
   ctx.cities = g.citiesOf(pid);
   retireObsolete(ctx);
+  ctx.units = g.unitsOf(pid);
   for (const city of ctx.cities) production(ctx, city);
   spendGold(ctx);
 }
@@ -751,7 +756,7 @@ function chooseBuild(ctx: Ctx, city: City, defenders: number, desired: number): 
     return { kind: 'wealth' };
   }
 
-  const allUnits = g.unitsOf(pid);
+  const allUnits = ctx.units ?? g.unitsOf(pid);
   const military = countMilitary(ctx);
   const settlers = allUnits.filter((u) => u.type === 'settler').length;
   const settlersBuilding = ctx.cities.filter((c) => c.build?.kind === 'unit' && c.build.id === 'settler').length;
@@ -841,9 +846,7 @@ function chooseBuild(ctx: Ctx, city: City, defenders: number, desired: number): 
 
   // wonders in productive cities
   if (yields.prod >= 9 && g.rng.chance(0.35)) {
-    const wonders = availableBuilds(g, city).filter(
-      (b) => b.kind === 'building' && BUILDINGS[b.id].wonder && !ctx.cities.some((c) => c !== city && c.build?.kind === 'building' && c.build.id === b.id),
-    );
+    const wonders = wondersFor(ctx, city);
     if (wonders.length) return g.rng.pick(wonders);
   }
 
@@ -882,9 +885,7 @@ function chooseBuild(ctx: Ctx, city: City, defenders: number, desired: number): 
 
   // nothing left worth building: put the city to a wonder, or modernise the army
   if (yields.prod >= 6) {
-    const wonder = availableBuilds(g, city).find(
-      (b) => b.kind === 'building' && BUILDINGS[b.id].wonder && !ctx.cities.some((c) => c !== city && c.build?.kind === 'building' && c.build.id === b.id),
-    );
+    const wonder = wondersFor(ctx, city)[0];
     if (wonder) return wonder;
   }
   const replacement = modernReplacement(ctx, city, atWar ? warTarget : peaceTarget);
@@ -921,8 +922,23 @@ function buildingWorth(ctx: Ctx, id: string, y: CityYields): number {
   return v - b.upkeep;
 }
 
+/** Wonders this city could start that no other city of the realm is building, in list order. */
+function wondersFor(ctx: Ctx, city: City): BuildItem[] {
+  const out: BuildItem[] = [];
+  for (const b of BUILDING_LIST) {
+    if (!b.wonder) continue;
+    const item: BuildItem = { kind: 'building', id: b.id };
+    if (!canBuild(ctx.g, city, item)) continue;
+    if (ctx.cities.some((c) => c !== city && c.build?.kind === 'building' && c.build.id === b.id)) continue;
+    out.push(item);
+  }
+  return out;
+}
+
 function countMilitary(ctx: Ctx): number {
-  return ctx.g.unitsOf(ctx.pid).filter((u) => isMilitary(UNITS[u.type]) && UNITS[u.type].cls !== 'recon' && !UNITS[u.type].strike).length;
+  const count = (units: Unit[]) => units.filter((u) => isMilitary(UNITS[u.type]) && UNITS[u.type].cls !== 'recon' && !UNITS[u.type].strike).length;
+  if (ctx.units) return (ctx.military ??= count(ctx.units));
+  return count(ctx.g.unitsOf(ctx.pid));
 }
 
 /** Unit types each type is replaced by, directly or down the line (levy → spearman → pikeman …). */
@@ -950,7 +966,7 @@ function obsoleteUnits(ctx: Ctx, city: City): Unit[] {
     if (v === undefined) can.set(id, (v = canBuild(g, city, { kind: 'unit', id })));
     return v;
   };
-  return g.unitsOf(ctx.pid).filter((u) => isMilitary(UNITS[u.type]) && [...laterThan(u.type)].some(trainable));
+  return (ctx.units ?? g.unitsOf(ctx.pid)).filter((u) => isMilitary(UNITS[u.type]) && [...laterThan(u.type)].some(trainable));
 }
 
 /**
