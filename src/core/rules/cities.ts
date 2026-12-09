@@ -3,7 +3,7 @@
 import { BUILDINGS, BuildingEffects } from '../data/buildings';
 import { ALL_MAJORS, NationTraits } from '../data/nations';
 import { RESOURCES, TERRAIN } from '../data/terrain';
-import { UNITS, UNIT_LIST } from '../data/units';
+import { UNITS, UNIT_LIST, UnitDef } from '../data/units';
 import { BUILDING_LIST } from '../data/buildings';
 import { neighbors, tilesInRadius } from '../hex';
 import type { Game } from '../game';
@@ -14,6 +14,9 @@ import type { BuildItem, City, CityFocus } from '../types';
 export const WORK_RADIUS = 2;
 export const MAX_BORDER_RADIUS = 3;
 const traitsById = new Map(ALL_MAJORS.map((n) => [n.id, n.traits]));
+/** The unit types that directly replace each type in build lists (levy → spearman, pikeman, musketeer). */
+const replacedBy = new Map<string, UnitDef[]>();
+for (const other of UNIT_LIST) for (const id of other.replaces ?? []) replacedBy.set(id, [...(replacedBy.get(id) ?? []), other]);
 
 export function traitsOf(g: Game, pid: number): NationTraits {
   return traitsById.get(g.player(pid).nation) ?? {};
@@ -253,8 +256,8 @@ export function canBuild(g: Game, city: City, item: BuildItem): boolean {
     if (def.id === 'missionary' && (g.player(pid).isMinor || !city.religion)) return false;
     if (missingResource(g, pid, def)) return false;
     // hide units replaced by something we can build (a realm without iron keeps its trebuchets)
-    for (const other of UNIT_LIST) {
-      if (other.replaces?.includes(def.id) && g.inGame(other) && (!other.tech || g.hasTech(pid, other.tech)) && !missingResource(g, pid, other)) return false;
+    for (const other of replacedBy.get(def.id) ?? []) {
+      if (g.inGame(other) && (!other.tech || g.hasTech(pid, other.tech)) && !missingResource(g, pid, other)) return false;
     }
     return true;
   }
