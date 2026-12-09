@@ -208,16 +208,27 @@ export function findPath(g: Game, unit: Unit, target: number, opts: PathOptions 
   const ocean = g.hasTech(unit.owner, 'navigation');
   const tf = terrainFacts(g);
   const cost = stepCost(g, unit);
-  const h = (t: number) => {
+  // A lower bound on the key at the goal, for A*'s f: every step spends at least one move
+  // point (a costlier step spends at least one too, as a unit may always enter with what it
+  // has left, and a turn ends only when none are left).
+  const bound = (t: number, turn: number, left: number) => {
     const d = distance(map, t, target) - (opts.adjacent ? 1 : 0);
-    return Math.max(0, Math.ceil(d / maxMoves) - 1) * 100;
+    if (d <= 0) return turn * 100 - left;
+    if (left <= 0) {
+      turn++;
+      left = maxMoves;
+    }
+    if (d <= left) return turn * 100 - (left - d);
+    const r = d - left;
+    const extra = Math.ceil(r / maxMoves);
+    return (turn + extra) * 100 - (extra * maxMoves - r);
   };
   const startLeft = unit.moves > 0 ? unit.moves : maxMoves;
   const startTurn = unit.moves > 0 ? 0 : 1;
   const startKey = startTurn * 100 - startLeft;
   stamp[unit.tile] = s;
   bestKey[unit.tile] = startKey;
-  heap.push({ tile: unit.tile, turn: startTurn, left: startLeft, key: startKey, f: startKey + h(unit.tile) });
+  heap.push({ tile: unit.tile, turn: startTurn, left: startLeft, key: startKey, f: bound(unit.tile, startTurn, startLeft) });
   let explored = 0;
   let goal = -1;
   while (heap.size) {
@@ -250,7 +261,7 @@ export function findPath(g: Game, unit: Unit, target: number, opts: PathOptions 
       bestKey[nb] = key;
       parentOf[nb] = cur.tile;
       turnOf[nb] = turn;
-      heap.push({ tile: nb, turn, left, key, f: key + h(nb) });
+      heap.push({ tile: nb, turn, left, key, f: bound(nb, turn, left) });
     }
   }
   if (goal < 0) return null;
