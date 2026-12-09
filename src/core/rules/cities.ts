@@ -28,7 +28,30 @@ export interface Yield {
   gold: number;
 }
 
+/** What a city's buildings add to the tiles it works: bonuses on resources, and food on water. */
+interface TileBonus {
+  resources: NonNullable<BuildingEffects['resources']>[];
+  waterFood: number;
+}
+
+const NO_BONUS: TileBonus = { resources: [], waterFood: 0 };
+
+function tileBonus(city: City | undefined): TileBonus {
+  if (!city) return NO_BONUS;
+  const out: TileBonus = { resources: [], waterFood: 0 };
+  for (const b of city.buildings) {
+    const fx = BUILDINGS[b].effects;
+    if (fx.resources) out.resources.push(fx.resources);
+    out.waterFood += fx.waterFood ?? 0;
+  }
+  return out;
+}
+
 export function tileYield(g: Game, tile: number, city?: City): Yield {
+  return yieldWith(g, tile, tileBonus(city));
+}
+
+function yieldWith(g: Game, tile: number, bonus: TileBonus): Yield {
   const t = g.s.map.tiles[tile];
   const def = TERRAIN[t.t];
   let food = def.food;
@@ -40,20 +63,17 @@ export function tileYield(g: Game, tile: number, city?: City): Yield {
     prod += r.prod;
     gold += r.gold;
     // the city's buildings that work this resource: a granary for wheat, a market for wine…
-    if (city) {
-      for (const b of city.buildings) {
-        const bonus = BUILDINGS[b].effects.resources;
-        if (!bonus || !bonus.on.includes(t.res)) continue;
-        food += bonus.food ?? 0;
-        prod += bonus.prod ?? 0;
-        gold += bonus.gold ?? 0;
-      }
+    for (const b of bonus.resources) {
+      if (!b.on.includes(t.res)) continue;
+      food += b.food ?? 0;
+      prod += b.prod ?? 0;
+      gold += b.gold ?? 0;
     }
   }
   if (t.river) gold += 1;
   if (t.fallout || t.hazard?.kind === 'ash') return { food: 0, prod: 0, gold: 0 };
   if (t.hazard?.kind === 'flood') food = 0;
-  if (def.water && city) for (const b of city.buildings) food += BUILDINGS[b].effects.waterFood ?? 0;
+  if (def.water) food += bonus.waterFood;
   return { food, prod, gold };
 }
 
@@ -177,12 +197,13 @@ export function workableTiles(g: Game, city: City): number[] {
 export function computeCityYields(g: Game, city: City): CityYields {
   const fx = cityEffects(city);
   const traits = traitsOf(g, city.owner);
-  const center = tileYield(g, city.tile, city);
+  const bonus = tileBonus(city);
+  const center = yieldWith(g, city.tile, bonus);
   let food = Math.max(2, center.food) + (city.isCapital ? 1 : 0);
   let prod = Math.max(1, center.prod) + 1 + (city.isCapital ? 1 : 0);
   let gold = Math.max(1, center.gold) + (city.isCapital ? 3 : 0);
 
-  const candidates = workableTiles(g, city).map((t) => ({ t, y: tileYield(g, t, city) }));
+  const candidates = workableTiles(g, city).map((t) => ({ t, y: yieldWith(g, t, bonus) }));
   const foodMult = 1 + (traits.foodPct ?? 0);
   const faith = faithYields(g, city);
   // food the city needs from its worked tiles, before the trait bonus
