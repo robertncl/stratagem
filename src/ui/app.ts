@@ -88,6 +88,9 @@ export class App {
   private selTile = -1;
   private cityPanel: number | null = null;
   private hover = -1;
+  /** the tile the tooltip shows, and its size: while the pointer stays on it, the tooltip only follows (-1: build it afresh) */
+  private tipTile = -1;
+  private tipSize = { w: 0, h: 0 };
   private hoverPath: PathStep[] | null = null;
   private reach: Map<number, number> | null = null;
   private attackable = new Set<number>();
@@ -702,6 +705,7 @@ export class App {
     const g = this.game;
     const tip = $('tooltip');
     if (tile < 0 || !g.isExplored(tile)) return this.hideTooltip();
+    if (tile === this.tipTile && !tip.hidden) return this.placeTooltip(cx, cy);
     const t = g.map.tiles[tile];
     // what the tile yields to the city that claims it, buildings and all
     const y = tileYield(g, tile, t.city >= 0 ? g.city(t.city) : undefined);
@@ -758,12 +762,21 @@ export class App {
     }
     tip.innerHTML = parts.join('');
     tip.hidden = false;
+    // measured once per content, not on every pointer move (reading it forces a layout)
     const r = tip.getBoundingClientRect();
-    tip.style.left = `${Math.min(cx + 16, window.innerWidth - r.width - 8)}px`;
-    tip.style.top = `${Math.min(cy + 16, window.innerHeight - r.height - 8)}px`;
+    this.tipTile = tile;
+    this.tipSize = { w: r.width, h: r.height };
+    this.placeTooltip(cx, cy);
+  }
+
+  private placeTooltip(cx: number, cy: number) {
+    const tip = $('tooltip');
+    tip.style.left = `${Math.min(cx + 16, window.innerWidth - this.tipSize.w - 8)}px`;
+    tip.style.top = `${Math.min(cy + 16, window.innerHeight - this.tipSize.h - 8)}px`;
   }
 
   private hideTooltip() {
+    this.tipTile = -1;
     $('tooltip').hidden = true;
   }
 
@@ -771,6 +784,8 @@ export class App {
 
   refresh() {
     if (!this.game) return;
+    // the game or the selection may have changed what the tooltip says
+    this.tipTile = -1;
     this.renderer.invalidate();
     this.renderTopbar();
     this.renderNotes();
