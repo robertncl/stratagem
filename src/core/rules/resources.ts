@@ -9,17 +9,37 @@ import { hash2 } from '../rng';
 import type { Game } from '../game';
 import type { GameMap } from '../map/mapgen';
 
-/** Resources stay where the map put them, so the tiles that have one are listed once per map. */
-const index = new WeakMap<object, number[]>();
+/** Resources stay where the map put them, so the tiles that have one are listed once per map, all together and by resource. */
+interface ResourceIndex {
+  all: number[];
+  byRes: Map<ResourceId, number[]>;
+}
+const index = new WeakMap<object, ResourceIndex>();
+
+function resourceIndex(map: GameMap): ResourceIndex {
+  let ix = index.get(map.tiles);
+  if (!ix) {
+    ix = { all: [], byRes: new Map() };
+    for (let i = 0; i < map.tiles.length; i++) {
+      const res = map.tiles[i].res;
+      if (!res) continue;
+      ix.all.push(i);
+      let list = ix.byRes.get(res);
+      if (!list) ix.byRes.set(res, (list = []));
+      list.push(i);
+    }
+    index.set(map.tiles, ix);
+  }
+  return ix;
+}
 
 export function resourceTiles(map: GameMap): number[] {
-  let list = index.get(map.tiles);
-  if (!list) {
-    list = [];
-    for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i].res) list.push(i);
-    index.set(map.tiles, list);
-  }
-  return list;
+  return resourceIndex(map).all;
+}
+
+/** The tiles that have this resource. */
+export function tilesWith(map: GameMap, res: ResourceId): number[] {
+  return resourceIndex(map).byRes.get(res) ?? [];
 }
 
 /** Call after placing or removing a resource. */
@@ -40,7 +60,7 @@ export function realmResources(g: Game, pid: number): Map<ResourceId, number> {
 
 export function hasResource(g: Game, pid: number, res: ResourceId): boolean {
   const tiles = g.s.map.tiles;
-  for (const t of resourceTiles(g.s.map)) if (tiles[t].res === res && tiles[t].owner === pid) return true;
+  for (const t of tilesWith(g.s.map, res)) if (tiles[t].owner === pid) return true;
   return false;
 }
 
@@ -69,6 +89,8 @@ export function lockedUnits(g: Game, pid: number): { def: UnitDef; res: Resource
   return out;
 }
 
+const LUXURIES = (Object.keys(RESOURCES) as ResourceId[]).filter((r) => RESOURCES[r].kind === 'luxury');
+
 /** Each kind of luxury a realm holds adds this much gold in every city… */
 export const LUXURY_GOLD_PCT = 0.05;
 /** …and this much culture in its capital. */
@@ -78,9 +100,13 @@ export const LUXURY_CULTURE = 1;
 export function luxuryKinds(g: Game, pid: number): ResourceId[] {
   const tiles = g.s.map.tiles;
   const out: ResourceId[] = [];
-  for (const t of resourceTiles(g.s.map)) {
-    const tile = tiles[t];
-    if (tile.owner === pid && tile.res && RESOURCES[tile.res].kind === 'luxury' && !out.includes(tile.res)) out.push(tile.res);
+  for (const res of LUXURIES) {
+    for (const t of tilesWith(g.s.map, res)) {
+      if (tiles[t].owner === pid) {
+        out.push(res);
+        break;
+      }
+    }
   }
   return out;
 }
