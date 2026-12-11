@@ -734,7 +734,9 @@ export class App {
       case 'aim':
         if (!UNITS[u.type].strike) return;
         this.aiming = this.aiming === u.id ? null : u.id;
-        if (this.aiming !== null) this.toast(`Choose a target within ${UNITS[u.type].strike!.range} tiles. Esc cancels.`);
+        // a move previewed before, or a target after, must not fire on the next tap
+        this.pending = -1;
+        if (this.aiming !== null) this.toast(`Choose a target within ${UNITS[u.type].strike!.range} tiles. ${touchUI() ? 'Tap it twice to launch, or Cancel launch to stop.' : 'Esc cancels.'}`);
         this.refresh();
         return;
       case 'preach': {
