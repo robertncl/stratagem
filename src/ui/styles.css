@@ -827,20 +827,210 @@ body.touch button kbd { display: none; }
   #log { display: none; }
 }
 @media (max-width: 760px) {
-  #topbar { height: auto; flex-wrap: wrap; gap: 6px 10px; padding: 4px 8px; font-size: 13px; }
-  .tb-turn { border: none; padding: 0; }
-  .research-meter { top: 66px; }
-  .rm-ring { width: 48px; height: 48px; }
-  .rm-text { min-width: 0; }
-  #notes { top: 66px; }
-  #selection { left: 6px; right: 6px; max-width: none; bottom: 150px; }
-  .up-portrait { width: 72px; height: 72px; }
-  .up-body { min-width: 0; flex: 1; }
-  .up-actions { flex-direction: row; flex-wrap: wrap; }
-  .up-actions button { min-width: 0; }
-  #corner { width: 152px; }
-  #minimap { width: 142px; }
   .tech-tree { grid-auto-columns: minmax(70vw, 1fr); }
+}
+
+/* ------------------------------------------------------------------ phones */
+
+/* Buttons for small screens only: the screens menu, the Chronicle, the minimap. */
+#btn-more, #btn-log, #btn-minimap { display: none; }
+
+/* With no room for the Chronicle in the corner, the menu opens it over the map. */
+@media (max-width: 900px) {
+  #btn-log { display: inline-block; }
+  body.log-open:not(.city-open) #log {
+    display: flex;
+    left: calc(8px + env(safe-area-inset-left));
+    right: calc(8px + env(safe-area-inset-right));
+    bottom: calc(70px + env(safe-area-inset-bottom));
+    width: auto;
+    max-height: 45dvh;
+    z-index: 8;
+  }
+}
+
+/* Phones, upright or on their side: the minimap folds away beside the turn
+   button, the big screens fill the display, and buttons are big enough for a
+   finger. Notches and rounded corners are kept clear. */
+@media (max-width: 760px), (max-height: 500px) {
+  #corner {
+    right: calc(6px + env(safe-area-inset-right));
+    bottom: calc(6px + env(safe-area-inset-bottom));
+    width: min(250px, calc(100vw - 12px));
+    display: grid;
+    grid-template-columns: 50px 1fr;
+    grid-template-areas: 'map map' 'toggle turn';
+    gap: 8px;
+  }
+  #corner[hidden] { display: none; }
+  .minimap-frame { grid-area: map; display: none; }
+  body.minimap-open .minimap-frame { display: block; }
+  #minimap { width: 100%; }
+  #btn-minimap {
+    grid-area: toggle;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    box-shadow: var(--frame-thin);
+  }
+  #btn-minimap .ico { width: 26px; height: 26px; }
+  body.minimap-open #btn-minimap { border-color: var(--gold-bright); background: linear-gradient(180deg, #5a4a24, #2e2510); }
+  .endturn { grid-area: turn; min-height: 50px; padding: 4px 10px; font-size: 13px; letter-spacing: 0.08em; }
+
+  /* the screens fold into a menu under ☰, which stands over the toast and the tutorial card */
+  #topbar.menu-open { z-index: 35; }
+  #btn-more { display: block; flex: none; min-width: 42px; height: 32px; padding: 0 10px; font-size: 18px; line-height: 1; }
+  .tb-menu { display: none; }
+  #topbar.menu-open .tb-menu {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    position: absolute;
+    top: 100%;
+    right: calc(6px + env(safe-area-inset-right));
+    margin-top: 6px;
+    padding: 8px;
+    min-width: 200px;
+    background: var(--panel);
+    border-radius: var(--radius);
+    box-shadow: var(--frame);
+  }
+  #topbar.menu-open .tb-menu button { grid-column: 1 / -1; min-height: 42px; padding: 6px 14px; font-size: 12.5px; text-align: left; }
+  #topbar.menu-open .tb-menu #btn-music, #topbar.menu-open .tb-menu #btn-sound { grid-column: auto; display: grid; place-items: center; }
+  /* the tutorial points at a screen in the folded menu: point at the menu */
+  #topbar:has(.tb-menu .tut-glow):not(.menu-open) #btn-more { animation: tutglow 1.3s ease-in-out infinite; }
+
+  #selection { left: calc(6px + env(safe-area-inset-left)); gap: 6px; }
+  .up-actions { flex-direction: row; flex-wrap: wrap; margin-left: 0; gap: 5px; }
+  .up-actions button { min-width: 0; min-height: 38px; padding: 4px 12px; }
+  .up-portrait { width: 64px; height: 64px; }
+  .up-body { min-width: 0; flex: 1; margin-left: -14px; padding: 0 10px 6px 22px; }
+  .up-name { margin: 0 -10px 4px -22px; padding: 4px 10px 4px 22px; font-size: 13.5px; }
+  .up-body.tile .up-name { margin-left: -10px; padding-left: 10px; }
+  .up-stats { gap: 10px; font-size: 13px; }
+  .up-desc { display: none; }
+  .hint { font-size: 11.5px; }
+  .stack button { min-height: 32px; min-width: 40px; }
+
+  #tooltip { max-width: min(290px, calc(100vw - 16px)); }
+  #toast { max-width: calc(100vw - 24px); font-size: 13px; padding: 7px 12px; }
+
+  /* the big screens take the whole display, and scroll as one */
+  dialog { max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); padding: 14px; }
+  dialog.wide, #dlg-menu {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+    padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  }
+  dialog.wide .dlg-head {
+    position: sticky;
+    top: calc(-12px - env(safe-area-inset-top));
+    z-index: 2;
+    margin: calc(-12px - env(safe-area-inset-top)) calc(-12px - env(safe-area-inset-right)) 10px calc(-12px - env(safe-area-inset-left));
+    padding: calc(6px + env(safe-area-inset-top)) 56px 6px;
+    border-radius: 0;
+  }
+  .dlg-head h1 { font-size: 17px; }
+  .dlg-head .close { top: auto; bottom: 2px; transform: none; min-width: 44px; min-height: 40px; font-size: 18px; }
+  .title { font-size: clamp(26px, 8.5vw, 46px) !important; letter-spacing: 0.14em; }
+  .subtitle { font-size: 13px; margin-bottom: 12px; }
+  .tech-tree { max-height: calc(100dvh - 160px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .scroll { max-height: none; }
+  /* wide tables scroll sideways rather than squeeze */
+  dialog.wide [id$='-body'] { overflow-x: auto; }
+  dialog.wide table.grid { min-width: 600px; }
+  .menu-actions button { min-height: 46px; }
+  .row-end button { min-height: 40px; min-width: 88px; }
+}
+
+/* Phones upright: one slim ribbon with the screens in a menu, the unit panel
+   along the bottom, and the city as a sheet that slides up over the map. */
+@media (max-width: 760px) {
+  #topbar {
+    height: calc(42px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) calc(6px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left));
+    gap: 10px;
+    font-size: 13px;
+  }
+  .tb-yields { gap: 10px; }
+  .tb-faith-name, .tb-max { display: none; }
+  .tb-turn { border: none; padding: 0; font-size: 12px; letter-spacing: 0.03em; }
+  .research-meter { top: calc(48px + env(safe-area-inset-top)); left: calc(6px + env(safe-area-inset-left)); }
+  .rm-ring { width: 46px; height: 46px; }
+  .rm-ring .ico { width: 24px; height: 24px; }
+  .rm-text { min-width: 0; max-width: calc(100vw - 120px); margin-left: -8px; padding: 4px 10px 4px 14px; }
+  .rm-text b { font-size: 12px; }
+  .rm-text small { font-size: 11px; }
+
+  #notes { top: calc(48px + env(safe-area-inset-top)); right: calc(6px + env(safe-area-inset-right)); gap: 6px; max-height: calc(100dvh - 340px); }
+  body.city-open #notes { right: calc(6px + env(safe-area-inset-right)); }
+  .note { width: 38px; height: 38px; font-size: 17px; }
+  #toast { top: calc(100px + env(safe-area-inset-top)); }
+
+  #coach {
+    top: calc(102px + env(safe-area-inset-top));
+    left: calc(6px + env(safe-area-inset-left));
+    right: calc(50px + env(safe-area-inset-right));
+    width: auto;
+    font-size: 13px;
+    padding: 8px 12px 10px;
+    max-height: max(150px, calc(100dvh - 180px));
+  }
+  body:has(#selection:not([hidden])) #coach { max-height: max(140px, calc(100dvh - 450px)); }
+  body.city-open #coach { max-height: max(120px, calc(38dvh - 110px)); }
+
+  #selection { right: calc(6px + env(safe-area-inset-right)); bottom: calc(64px + env(safe-area-inset-bottom)); max-width: none; }
+  .up-actions { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+  .up-actions button { flex: none; }
+  .up-card { width: 100%; }
+
+  /* the city: a sheet from the bottom, leaving the map above it to show its tiles */
+  #city-panel {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    height: min(62dvh, 600px);
+    border-radius: 10px 10px 0 0;
+  }
+  .cp-body { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .cp-head .close { min-width: 40px; min-height: 36px; }
+  .focus button, .build-list button { min-height: 40px; }
+  body.city-open #corner, body.city-open #selection { display: none; }
+}
+
+/* Phones on their side: little height, so the ribbon stays one line, the unit
+   panel loses its description, and the tutorial card sits on the right. */
+@media (max-height: 500px) {
+  #topbar { padding-left: calc(10px + env(safe-area-inset-left)); padding-right: calc(8px + env(safe-area-inset-right)); }
+  /* the menu in two columns, to fit the height */
+  #topbar.menu-open .tb-menu button { grid-column: auto; min-height: 40px; }
+  .research-meter { top: 40px; left: calc(6px + env(safe-area-inset-left)); }
+  .rm-ring { width: 46px; height: 46px; }
+  .rm-ring .ico { width: 24px; height: 24px; }
+  #notes { top: 40px; right: calc(6px + env(safe-area-inset-right)); max-height: calc(100dvh - 120px); }
+  .note { width: 36px; height: 36px; font-size: 16px; }
+  #selection { bottom: calc(6px + env(safe-area-inset-bottom)); max-width: calc(100vw - 280px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+  .up-portrait { width: 56px; height: 56px; }
+  #city-panel { top: 40px; bottom: calc(6px + env(safe-area-inset-bottom)); right: calc(6px + env(safe-area-inset-right)); width: min(360px, 46vw); }
+  body.city-open #corner { right: calc(min(360px, 46vw) + 18px + env(safe-area-inset-right)); }
+  body.city-open #notes { right: calc(min(360px, 46vw) + 16px + env(safe-area-inset-right)); }
+  #coach {
+    top: 40px;
+    left: auto;
+    right: calc(50px + env(safe-area-inset-right));
+    width: min(340px, 42vw);
+    max-height: calc(100dvh - 112px);
+    font-size: 13px;
+  }
+  body:has(#selection:not([hidden])) #coach { max-height: calc(100dvh - 112px); }
+  body.city-open #coach { right: auto; left: calc(6px + env(safe-area-inset-left)); }
+  .tech-tree { grid-auto-columns: minmax(220px, 1fr); }
 }
 .endturn.tut-glow, .endturn.primary.tut-glow { animation: tutglow 1.3s ease-in-out infinite; }
 

@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <title>Stratagem — Western Europe, 1400</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 29 9.5v13L16 30 3 22.5v-13Z' fill='%23c9a24a'/%3E%3Cpath d='M10 22V13l3 2 3-4 3 4 3-2v9Z' fill='%23231a10'/%3E%3C/svg%3E" />
@@ -22,10 +22,13 @@
         <div class="tb-spacer"></div>
         <div class="tb-nation"><span class="swatch" id="tb-swatch"></span><span id="tb-nation"></span></div>
         <div class="tb-turn" id="tb-turn"></div>
-        <nav class="tb-menu" aria-label="Game screens">
+        <!-- on a phone the screens fold into this button's menu -->
+        <button id="btn-more" class="tb-more" aria-label="Screens and settings" aria-expanded="false" aria-controls="tb-menu">☰</button>
+        <nav class="tb-menu" id="tb-menu" aria-label="Game screens">
           <button id="btn-tech" title="Research (T)">Research</button>
           <button id="btn-diplomacy" title="Diplomacy (D)">Diplomacy</button>
           <button id="btn-empire" title="Empire overview (E)">Empire</button>
+          <button id="btn-log" title="Chronicle: the history of the world" aria-expanded="false" aria-controls="log">Chronicle</button>
           <button id="btn-help" title="Help (H)">Help</button>
           <button id="btn-music" aria-label="Music"></button>
           <button id="btn-sound" aria-label="Sound effects"></button>
@@ -47,6 +50,8 @@
       <div id="corner" hidden>
         <button id="btn-endturn" class="endturn">Next Turn</button>
         <div class="minimap-frame"><canvas id="minimap" aria-label="Minimap"></canvas></div>
+        <!-- small screens keep the minimap folded away until asked for -->
+        <button id="btn-minimap" class="map-toggle" aria-label="Minimap" title="Minimap" aria-expanded="false"></button>
       </div>
 
       <div id="tooltip" hidden></div>
