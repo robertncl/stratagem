@@ -16,6 +16,7 @@ import { findPath } from '../core/rules/movement';
 import type { City } from '../core/types';
 import { $, esc } from './dialogs';
 import { faithIcon } from './render/faith';
+import { act } from './input-mode';
 
 /** The tutorial always plays the same map: France, easy, known world. */
 export const TUTORIAL = { nation: 'france', seed: 7, difficulty: 'easy' as const };
@@ -56,7 +57,7 @@ const STEPS: Step[] = [
     title: 'Welcome, Your Majesty',
     body: (t) =>
       `<p>It is 1400, and you rule the <b>${esc(t.me.name)}</b> from Paris. This tutorial teaches the game in short chapters: the land, research, cities, units, growth, war and the long road to victory.</p>
-       <p>Drag the map to pan (or use ${kbd('W')} ${kbd('A')} ${kbd('S')} ${kbd('D')} and the arrow keys), and use the mouse wheel or ${kbd('+')} / ${kbd('−')} to zoom.</p>
+       <p>${act(`Drag the map to pan (or use ${kbd('W')} ${kbd('A')} ${kbd('S')} ${kbd('D')} and the arrow keys), and use the mouse wheel or ${kbd('+')} / ${kbd('−')} to zoom.`, 'Drag the map to pan, and pinch it to zoom.')}</p>
        <p>Steps marked <b>Your move</b> wait for you to do something and move on by themselves. You can skip any step, go back, or close the tutorial with ✕.</p>`,
     marker: (t) => t.capital()?.tile ?? -1,
     enter: (t) => {
@@ -86,14 +87,14 @@ const STEPS: Step[] = [
     body: (t) => {
       const res = t.resourceSpot();
       const r = res >= 0 ? t.game.map.tiles[res].res : null;
-      return `<p>Hover any tile to see what it yields: <b>food</b> grows cities, <b>production</b> builds things, and <b>gold</b> fills the treasury. Grassland gives food, plains and forest give production, and hills and mountains help a defender (+50% and +75%). Rivers add gold.</p>
+      return `<p>${act('Hover', 'Hold a finger on')} any tile to see what it yields: <b>food</b> grows cities, <b>production</b> builds things, and <b>gold</b> fills the treasury. Grassland gives food, plains and forest give production, and hills and mountains help a defender (+50% and +75%). Rivers add gold.</p>
        <p>Some tiles hold a <b>resource</b>, worth more when a city works it.</p>
        <ul>
          <li><b>Bonus</b> (Wheat, Cattle, Fish): extra yield.</li>
          <li><b>Strategic</b> (Iron, Horses): needed to train swordsmen, knights and their like.</li>
          <li><b>Luxury</b> (Wine, Furs, Silver, Salt, Olives): every kind you hold enriches the whole realm.</li>
        </ul>
-       ${r ? `<p>The marked tile holds <b>${esc(RESOURCES[r].name)}</b>. Hover it to see.</p>` : ''}`;
+       ${r ? `<p>The marked tile holds <b>${esc(RESOURCES[r].name)}</b>. ${act('Hover', 'Hold')} it to see.</p>` : ''}`;
     },
     marker: (t) => t.resourceSpot(),
     enter: (t) => {
@@ -107,8 +108,8 @@ const STEPS: Step[] = [
     chapter: 'Knowledge',
     title: 'Choose your research',
     body: () =>
-      `<p>Your scholars need a subject. Click the research button in the top bar (or press ${kbd('T')}) and pick a technology that is available now.</p>
-       <p>Each one unlocks units, buildings or wonders. <b>Pottery</b> (Granary: more food) and <b>Bronze Working</b> (Spearman: a sturdy defender) are good first picks. Hover a technology to see what it gives and needs.</p>`,
+      `<p>Your scholars need a subject. ${act(`Click the research button in the top bar (or press ${kbd('T')})`, 'Tap the research button at the top')} and pick a technology that is available now.</p>
+       <p>Each one unlocks units, buildings or wonders. <b>Pottery</b> (Granary: more food) and <b>Bronze Working</b> (Spearman: a sturdy defender) are good first picks. ${act('Hover a technology to see what it gives and needs.', 'Each card says what it gives and needs.')}</p>`,
     glow: 'tb-research',
     done: (t) => !!t.me.research || t.me.techs.length > 2,
   },
@@ -116,7 +117,7 @@ const STEPS: Step[] = [
     chapter: 'Knowledge',
     title: 'Plan ahead with a goal',
     body: () =>
-      `<p>You needn't pick every technology yourself. Open the research screen again and click a <b>locked</b> technology further along, such as <b>Feudalism</b> (Pikemen) or <b>Currency</b> (Markets). It becomes your <b>goal</b>.</p>
+      `<p>You needn't pick every technology yourself. Open the research screen again and ${act('click', 'tap')} a <b>locked</b> technology further along, such as <b>Feudalism</b> (Pikemen) or <b>Currency</b> (Markets). It becomes your <b>goal</b>.</p>
        <p>Research then works through the technologies on the way, cheapest first, and chooses each next step for you. The path is highlighted, with the turns it will take. <b>Clear goal</b> stops it.</p>`,
     glow: 'tb-research',
     done: (t) => !!t.me.researchGoal,
@@ -126,7 +127,7 @@ const STEPS: Step[] = [
   {
     chapter: 'Your cities',
     title: 'Open Paris',
-    body: () => `<p>Click <b>Paris</b> once to select it and again to open its panel. Everything about a city is run from there.</p>`,
+    body: () => `<p>${act('Click', 'Tap')} <b>Paris</b> once to select it and again to open its panel. Everything about a city is run from there.</p>`,
     marker: (t) => t.capital()?.tile ?? -1,
     enter: (t) => {
       const cap = t.capital();
@@ -180,8 +181,8 @@ const STEPS: Step[] = [
     chapter: 'Units',
     title: 'Explore with the Scout',
     body: () =>
-      `<p>Press ${kbd('Space')} until your <b>Scout</b> is selected, or click it next to Paris. Then <b>right-click</b> a far-off tile to send it there.</p>
-       <p>Hover a tile first to preview the path; the numbers mark where each turn ends. A unit with a long order keeps walking each turn until it arrives. Most units pay 2 movement for forests and hills, but Scouts pay just 1 for any land.</p>`,
+      `<p>${act(`Press ${kbd('Space')} until your <b>Scout</b> is selected, or click it next to Paris. Then <b>right-click</b> a far-off tile to send it there.`, 'Tap your <b>Scout</b> next to Paris to select it. Then <b>tap</b> a far-off tile to see the path, and tap it <b>again</b> to send the Scout there.')}</p>
+       <p>${act('Hover a tile first to preview the path; the', 'The')} numbers mark where each turn ends. A unit with a long order keeps walking each turn until it arrives. Most units pay 2 movement for forests and hills, but Scouts pay just 1 for any land.</p>`,
     marker: (t) => t.scout()?.tile ?? -1,
     enter: (t) => {
       const s = t.scout();
@@ -196,7 +197,10 @@ const STEPS: Step[] = [
     chapter: 'Units',
     title: 'Guard the capital',
     body: () =>
-      `<p>Two <b>Levies</b> stand in Paris. Select one (click Paris once, or press ${kbd('Space')}) and press ${kbd('F')} to <b>fortify</b>: it digs in for +25% defence and stops asking for orders. ${kbd('S')} puts a unit to sleep instead, and ${kbd('Space')} skips it for this turn.</p>
+      `<p>${act(
+        `Two <b>Levies</b> stand in Paris. Select one (click Paris once, or press ${kbd('Space')}) and press ${kbd('F')} to <b>fortify</b>: it digs in for +25% defence and stops asking for orders. ${kbd('S')} puts a unit to sleep instead, and ${kbd('Space')} skips it for this turn.`,
+        'Two <b>Levies</b> stand in Paris. Select one (tap Paris once) and tap <b>Fortify</b>: it digs in for +25% defence and stops asking for orders. <b>Sleep</b> puts a unit to sleep instead, and <b>Skip</b> passes it over for this turn.',
+      )}</p>
        <p>An empty city falls to the first enemy that walks in, so never leave one unguarded. Units in a city already have the fortified bonus, and Walls add more.</p>`,
     marker: (t) => t.capital()?.tile ?? -1,
     done: (t) => t.game.unitsOf(t.me.id).some((u) => u.type === 'levy' && (u.fortified || u.sleeping)),
@@ -205,8 +209,8 @@ const STEPS: Step[] = [
     chapter: 'Units',
     title: 'End the turn',
     body: () =>
-      `<p>The button in the bottom-right corner always names the next thing that needs you: research, production, or a unit waiting for orders. Click it to deal with each in turn.</p>
-       <p>When it says <b>End Turn</b>, click it or press ${kbd('Enter')}. The rival realms move, and your cities grow and build. News of your realm appears on the left, and the <b>Chronicle</b> at the bottom keeps the history of the world.</p>`,
+      `<p>The button in the bottom-right corner always names the next thing that needs you: research, production, or a unit waiting for orders. ${act('Click', 'Tap')} it to deal with each in turn.</p>
+       <p>When it says <b>End Turn</b>, ${act(`click it or press ${kbd('Enter')}`, 'tap it')}. The rival realms move, and your cities grow and build. News of your realm appears on the left, and the <b>Chronicle</b> at the bottom keeps the history of the world.</p>`,
     glow: 'btn-endturn',
     enter: (t) => (t.turnStart = t.game.s.turn),
     done: (t) => t.game.s.turn > t.turnStart,
@@ -218,7 +222,7 @@ const STEPS: Step[] = [
     title: 'Found a second city',
     body: (t) =>
       `<p>Your <b>Settler</b> founds new cities. The marked tile is a good site: fertile land${t.siteNote()}, three tiles from Paris (cities must be at least three tiles apart).</p>
-       <p>Select the Settler, right-click the marked tile, and press ${kbd('B')} (<b>Found city</b>) once it arrives. It may take a turn or two, so end the turn while it travels.</p>
+       <p>${act(`Select the Settler, right-click the marked tile, and press ${kbd('B')} (<b>Found city</b>) once it arrives.`, 'Select the Settler, tap the marked tile twice, and tap <b>Found city</b> once it arrives.')} It may take a turn or two, so end the turn while it travels.</p>
        <p>A good site has food to grow on, some hills or forest for production, and room that no other city works. A river or the coast is a bonus.</p>`,
     marker: (t) => t.site(),
     enter: (t) => {
@@ -231,7 +235,7 @@ const STEPS: Step[] = [
     chapter: 'Growing the realm',
     title: 'Run your new city',
     body: (t) =>
-      `<p>${esc(t.newCity()?.name ?? 'Your new city')} is yours. Open it (click it twice) and choose what it builds.</p>
+      `<p>${esc(t.newCity()?.name ?? 'Your new city')} is yours. Open it (${act('click', 'tap')} it twice) and choose what it builds.</p>
        <p>A new city is small and slow. A <b>Levy</b> to guard it, then a <b>Granary</b> or another <b>Settler</b>, is a sound start. Keep founding cities while there is good land nearby: your rivals will claim it otherwise.</p>`,
     marker: (t) => t.newCity()?.tile ?? -1,
     enter: (t) => {
@@ -259,7 +263,7 @@ const STEPS: Step[] = [
     chapter: 'Growing the realm',
     title: 'The Empire screen',
     body: () =>
-      `<p>Open the <b>Empire</b> screen (the button in the top bar, or ${kbd('E')}). It lists every city with its size, food, production, gold and science, and what it is building. Click a row to jump to that city.</p>
+      `<p>Open the <b>Empire</b> screen (the button in the top bar${act(`, or ${kbd('E')}`, '')}). It lists every city with its size, food, production, gold and science, and what it is building. ${act('Click', 'Tap')} a row to jump to that city.</p>
        <p>It also shows the luxuries you hold and those still to find. Check it every few turns: it is the quickest way to spot a city sitting idle.</p>`,
     glow: 'btn-empire',
     done: (t) => t.host.isOpen('dlg-empire'),
@@ -278,7 +282,7 @@ const STEPS: Step[] = [
     chapter: 'War and peace',
     title: 'How battles are won',
     body: () =>
-      `<p>With a unit selected, hover an enemy to see the <b>odds</b>: the damage each side should take. Right-click to attack. A unit's attack is set against the defender's defence, and the defender gets:</p>
+      `<p>With a unit selected, ${act('hover', 'tap')} an enemy to see the <b>odds</b>: the damage each side should take. ${act('Right-click to attack.', 'Tap it again to attack.')} A unit's attack is set against the defender's defence, and the defender gets:</p>
        <ul>
          <li>its terrain: hills +50%, forest +25%, mountains +75%</li>
          <li>+25% if fortified or in a city, and more for walls</li>
@@ -291,7 +295,7 @@ const STEPS: Step[] = [
     chapter: 'War and peace',
     title: 'Diplomacy',
     body: () =>
-      `<p>Open the <b>Diplomacy</b> screen (${kbd('D')}). It shows every realm's ruler, faith, army and score, and whether you are at war. From here you can declare war or sue for peace. Peace treaties last at least 10 turns.</p>
+      `<p>Open the <b>Diplomacy</b> screen${act(` (${kbd('D')})`, '')}. It shows every realm's ruler, faith, army and score, and whether you are at war. From here you can declare war or sue for peace. Peace treaties last at least 10 turns.</p>
        <p>Alongside the great powers live <b>independent states</b>, small realms that defend themselves but never threaten the world. Rivals that lose a war will offer peace, and you decide whether to accept.</p>
        <p>To take a city, destroy every defender, then march a melee or mounted unit in. A captured city is in <b>unrest</b> for a few turns and produces nothing.</p>`,
     glow: 'btn-diplomacy',
@@ -303,7 +307,7 @@ const STEPS: Step[] = [
     body: (t) => {
       const rel = t.me.religion ?? 'catholic';
       return `<p>The badge on each city's name shows its faith. ${esc(t.me.adjective)} cities follow ${faithIcon(rel, 13)} <b>${RELIGIONS[rel].name}</b>: ${RELIGIONS[rel].effectText} each. Cities of another faith are in <b>dissent</b> and lose 20% production.</p>
-       <p>Cities press their faith on their neighbours, and Temples make them press harder. After <b>Theology</b>, train <b>Missionaries</b> and press ${kbd('P')} next to a city to convert it. Rome and Tunis are holy cities, and the Reformation comes with <b>Printing Press</b>.</p>`;
+       <p>Cities press their faith on their neighbours, and Temples make them press harder. After <b>Theology</b>, train <b>Missionaries</b> and ${act(`press ${kbd('P')}`, 'tap <b>Preach</b>')} next to a city to convert it. Rome and Tunis are holy cities, and the Reformation comes with <b>Printing Press</b>.</p>`;
     },
     marker: (t) => t.capital()?.tile ?? -1,
   },
@@ -329,7 +333,7 @@ const STEPS: Step[] = [
          <li><b>Score:</b> lead when the last turn ends, in 2050 AD. Score counts your cities, citizens, techs, wonders and land.</li>
        </ul>
        <p>A good rhythm: expand early, keep every city building something, defend your borders, and research toward what you need next.</p>
-       <p>Press ${kbd('H')} for help and the keyboard shortcuts at any time, and ${kbd('Esc')} for the menu. The full game guide is linked from Help. The realm is yours. Good luck!</p>`,
+       <p>${act(`Press ${kbd('H')} for help and the keyboard shortcuts at any time, and ${kbd('Esc')} for the menu.`, 'Open <b>Help</b> from the top bar at any time, and the <b>Menu</b> to save or load.')} The full game guide is linked from Help. The realm is yours. Good luck!</p>`,
     glow: 'btn-help',
   },
 ];

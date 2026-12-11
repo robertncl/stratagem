@@ -54,6 +54,7 @@ import { cultureOf } from './music/cultures';
 import * as storage from './storage';
 import { Tutorial } from './tutorial';
 import { ico } from './hud/icons';
+import { act, onInputModeChange, touchUI } from './input-mode';
 
 /** "Horseman, Knight and Cavalry": the units that need a resource. */
 function unitsNeeding(g: Game, res: ResourceId): string {
@@ -74,6 +75,10 @@ const NOTE_GLYPH: Record<LogEntry['kind'], string> = {
   religion: '☩',
   disaster: '⚠',
 };
+/** A finger held this long on the map inspects the tile. */
+const HOLD_MS = 450;
+/** Two taps on one tile within this time are a double tap. */
+const DOUBLE_TAP_MS = 350;
 /** At most this many notifications are shown. */
 const MAX_NOTES = 8;
 
@@ -92,6 +97,9 @@ export class App {
   private tipTile = -1;
   private tipSize = { w: 0, h: 0 };
   private hoverPath: PathStep[] | null = null;
+  /** touch: the tile whose order (move, attack or launch) is previewed, waiting for a second tap */
+  private pending = -1;
+  private lastTap = { tile: -1, time: 0 };
   private reach: Map<number, number> | null = null;
   private attackable = new Set<number>();
   private frame = 0;
@@ -207,35 +215,59 @@ export class App {
   private bindInput() {
     const c = this.canvas;
     const pointers = new Map<number, { x: number; y: number }>();
-    let down: { x: number; y: number; button: number; moved: boolean } | null = null;
+    /** the press in progress: where it began, and whether it has become a drag or a long press */
+    let down: { x: number; y: number; cx: number; cy: number; button: number; touch: boolean; moved: boolean; held: boolean } | null = null;
+    /** two fingers: their distance and midpoint at the last move */
     let pinch = 0;
+    let mid = { x: 0, y: 0 };
+    let holdTimer = 0;
 
     c.addEventListener('contextmenu', (e) => e.preventDefault());
     c.addEventListener('pointerdown', (e) => {
       c.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+      window.clearTimeout(holdTimer);
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
         pinch = Math.hypot(a.x - b.x, a.y - b.y);
+        mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         down = null;
         return;
       }
-      down = { x: e.offsetX, y: e.offsetY, button: e.button, moved: false };
+      if (pointers.size > 2) return;
+      const touch = e.pointerType === 'touch';
+      down = { x: e.offsetX, y: e.offsetY, cx: e.clientX, cy: e.clientY, button: e.button, touch, moved: false, held: false };
+      if (touch) {
+        // a finger that rests on a tile inspects it (or, with a unit selected, previews an order there)
+        const press = down;
+        holdTimer = window.setTimeout(() => {
+          if (down !== press || press.moved || pointers.size !== 1 || this.busy) return;
+          press.held = true;
+          this.hold(this.renderer.tileAtScreen(press.x, press.y), press.cx, press.cy);
+        }, HOLD_MS);
+      }
     });
     c.addEventListener('pointermove', (e) => {
       const prev = pointers.get(e.pointerId);
       if (prev) pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
       if (pointers.size === 2 && prev) {
+        // two fingers zoom about their midpoint and pan as it moves
         const [a, b] = [...pointers.values()];
         const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (pinch > 0) this.renderer.zoomAt(d / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        if (pinch > 0) this.renderer.zoomAt(d / pinch, m.x, m.y);
+        this.renderer.pan(m.x - mid.x, m.y - mid.y);
         pinch = d;
+        mid = m;
+        this.hideTooltip();
         this.requestRender();
         return;
       }
       if (down && prev) {
-        if (!down.moved && Math.hypot(e.offsetX - down.x, e.offsetY - down.y) > 5) {
+        // a finger wobbles more than a mouse
+        if (!down.moved && Math.hypot(e.offsetX - down.x, e.offsetY - down.y) > (down.touch ? 10 : 5)) {
           down.moved = true;
+          window.clearTimeout(holdTimer);
           c.classList.add('dragging');
         }
         if (down.moved) {
@@ -245,30 +277,43 @@ export class App {
           return;
         }
       }
-      this.setHover(this.renderer.tileAtScreen(e.offsetX, e.offsetY), e.clientX, e.clientY);
+      // fingers don't hover: a touch only shows a tile when tapped or held
+      if (e.pointerType !== 'touch') this.setHover(this.renderer.tileAtScreen(e.offsetX, e.offsetY), e.clientX, e.clientY);
     });
     const end = (e: PointerEvent) => {
       pointers.delete(e.pointerId);
+      window.clearTimeout(holdTimer);
       c.classList.remove('dragging');
       if (pointers.size < 2) pinch = 0;
-      if (!down || down.moved || this.busy) {
+      if (pointers.size === 1) {
+        // the finger left after a pinch pans on, and is never a tap
+        const [p] = [...pointers.values()];
+        down = { x: p.x, y: p.y, cx: 0, cy: 0, button: 0, touch: true, moved: true, held: false };
+        return;
+      }
+      if (!down || down.moved || down.held || this.busy) {
         down = null;
         return;
       }
       const tile = this.renderer.tileAtScreen(e.offsetX, e.offsetY);
-      const button = down.button;
+      const { button, touch } = down;
       down = null;
       if (tile < 0) return;
-      if (button === 2) this.order(tile);
+      if (touch) this.tap(tile, e.clientX, e.clientY);
+      else if (button === 2) this.order(tile);
       else if (button === 0) this.leftClick(tile, e.detail >= 2);
     };
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', (e) => {
       pointers.delete(e.pointerId);
+      window.clearTimeout(holdTimer);
+      if (pointers.size < 2) pinch = 0;
       down = null;
       c.classList.remove('dragging');
     });
-    c.addEventListener('pointerleave', () => {
+    c.addEventListener('pointerleave', (e) => {
+      // a lifted finger "leaves" too, but its preview should stay up
+      if (e.pointerType === 'touch') return;
       this.hover = -1;
       this.hoverPath = null;
       this.hideTooltip();
@@ -310,6 +355,8 @@ export class App {
       this.requestRender();
     });
     window.addEventListener('keydown', (e) => this.onKey(e));
+    // switching between mouse and finger rewords the hints ("right-click" or "tap")
+    onInputModeChange(() => this.game && this.refresh());
     // every button clicks
     document.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).closest('button:not(:disabled)')) sfx.play('click');
@@ -439,8 +486,10 @@ export class App {
         this.toggleMusic();
         break;
       case 'Escape':
-        if (this.aiming !== null) this.aiming = null;
-        else if (this.cityPanel !== null) this.closeCityPanel();
+        if (this.aiming !== null) {
+          this.aiming = null;
+          this.pending = -1;
+        } else if (this.cityPanel !== null) this.closeCityPanel();
         else if (this.selUnit !== null || this.selTile >= 0) this.deselect();
         else this.menu();
         break;
@@ -470,12 +519,14 @@ export class App {
     this.reach = null;
     this.attackable.clear();
     this.hoverPath = null;
+    this.pending = -1;
   }
 
   private selectUnit(u: Unit, center = false) {
     this.selUnit = u.id;
     this.selTile = u.tile;
     this.hoverPath = null;
+    this.pending = -1;
     this.computeReach();
     if (center && !this.renderer.isOnScreen(u.tile, 120)) this.renderer.centerOn(u.tile);
   }
@@ -505,7 +556,7 @@ export class App {
     const city = g.cityAt(tile);
     const ownCity = city && city.owner === this.me ? city : undefined;
     // click on empty/enemy ground with a unit selected → move there
-    if (u && tile !== u.tile && own.length === 0 && !ownCity) {
+    if (this.clickOrders(tile)) {
       this.order(tile);
       return;
     }
@@ -532,6 +583,58 @@ export class App {
     if (city && g.isExplored(tile)) this.openCityPanel(city.id);
     else this.closeCityPanel();
     this.refresh();
+  }
+
+  /** Whether a click (or tap) on a tile orders the selected unit there: empty or foreign ground. */
+  private clickOrders(tile: number): boolean {
+    const u = this.selectedUnit();
+    if (!u || tile === u.tile) return false;
+    const city = this.game.cityAt(tile);
+    return !this.game.unitsAt(tile).some((x) => x.owner === this.me) && !(city && city.owner === this.me);
+  }
+
+  /**
+   * A tap. Orders need two taps, so a finger never sends an army by mistake: the
+   * first shows the path, odds or blast and the second, on the same tile, gives
+   * the order. Anything else is a click, and two quick taps on a city open it.
+   */
+  private tap(tile: number, cx: number, cy: number) {
+    const now = performance.now();
+    const double = tile === this.lastTap.tile && now - this.lastTap.time < DOUBLE_TAP_MS;
+    this.lastTap = { tile, time: now };
+    if (tile === this.pending) {
+      this.pending = -1;
+      this.hideTooltip();
+      if (this.aiming !== null) void this.tryLaunch(tile);
+      else void this.order(tile);
+      return;
+    }
+    if (this.aiming !== null || this.clickOrders(tile)) return this.preview(tile, cx, cy);
+    this.pending = -1;
+    this.hover = -1;
+    this.hoverPath = null;
+    this.hideTooltip();
+    this.leftClick(tile, double);
+  }
+
+  /** A held finger: with a unit selected, preview an order there (even onto your own units); otherwise show what the tile holds. */
+  private hold(tile: number, cx: number, cy: number) {
+    if (tile < 0) return;
+    navigator.vibrate?.(12);
+    const u = this.selectedUnit();
+    if (this.aiming !== null || (u && tile !== u.tile)) return this.preview(tile, cx, cy);
+    this.pending = -1;
+    this.hover = -1;
+    this.setHover(tile, cx, cy);
+  }
+
+  /** Show where a tap would send the selected unit (or the bomb), and wait for a second tap to confirm. */
+  private preview(tile: number, cx: number, cy: number) {
+    this.pending = tile;
+    // recompute the path and the tooltip even if the tile was shown before
+    this.hover = -1;
+    this.tipTile = -1;
+    this.setHover(tile, cx, cy);
   }
 
   /** Move / attack order toward a tile. */
@@ -597,6 +700,7 @@ export class App {
       }
     } else this.nextUnit(true);
     this.hoverPath = null;
+    this.pending = -1;
     this.checkWinner();
     this.refresh();
   }
@@ -760,6 +864,10 @@ export class App {
       const turns = this.hoverPath[this.hoverPath.length - 1].turn + 1;
       parts.push(`<div class="odds">${turns === 1 ? 'Reachable this turn' : `${turns} turns away`}</div>`);
     }
+    if (tile === this.pending) {
+      const what = aimed ? 'launch' : sel && this.attackable.has(tile) ? 'attack' : 'move here';
+      parts.push(`<div class="tap-again">Tap again to ${what}</div>`);
+    }
     tip.innerHTML = parts.join('');
     tip.hidden = false;
     // measured once per content, not on every pointer move (reading it forces a layout)
@@ -771,8 +879,15 @@ export class App {
 
   private placeTooltip(cx: number, cy: number) {
     const tip = $('tooltip');
-    tip.style.left = `${Math.min(cx + 16, window.innerWidth - this.tipSize.w - 8)}px`;
-    tip.style.top = `${Math.min(cy + 16, window.innerHeight - this.tipSize.h - 8)}px`;
+    const { w, h } = this.tipSize;
+    if (touchUI()) {
+      // above the finger, which would hide it, or below when there is no room
+      tip.style.left = `${Math.max(8, Math.min(cx - w / 2, window.innerWidth - w - 8))}px`;
+      tip.style.top = `${cy - h - 36 >= 48 ? cy - h - 36 : Math.min(cy + 36, window.innerHeight - h - 8)}px`;
+      return;
+    }
+    tip.style.left = `${Math.min(cx + 16, window.innerWidth - w - 8)}px`;
+    tip.style.top = `${Math.min(cy + 16, window.innerHeight - h - 8)}px`;
   }
 
   private hideTooltip() {
@@ -902,7 +1017,7 @@ export class App {
   private renderNotes() {
     const el = $('notes');
     el.innerHTML = this.notes
-      .map((e, i) => `<button class="note ${e.kind}" data-note="${i}" title="${esc(e.text)}${e.tile !== undefined ? ' (click to go there, right-click to dismiss)' : ' (click to dismiss)'}" aria-label="${esc(e.text)}">${NOTE_GLYPH[e.kind]}</button>`)
+      .map((e, i) => `<button class="note ${e.kind}" data-note="${i}" title="${esc(e.text)}${e.tile !== undefined ? act(' (click to go there, right-click to dismiss)', ' (tap to go there)') : act(' (click to dismiss)', ' (tap to dismiss)')}" aria-label="${esc(e.text)}">${NOTE_GLYPH[e.kind]}</button>`)
       .join('');
   }
 
@@ -963,11 +1078,11 @@ export class App {
     ].join('');
     const hint = def.strike
       ? this.aiming === u.id
-        ? `<b class="neg">Aiming:</b> click a tile within ${def.strike.range} tiles. Everything within ${def.strike.blast} tile${def.strike.blast > 1 ? 's' : ''} of it is destroyed.`
+        ? `<b class="neg">Aiming:</b> ${act('click', 'tap')} a tile within ${def.strike.range} tiles. Everything within ${def.strike.blast} tile${def.strike.blast > 1 ? 's' : ''} of it is destroyed.`
         : `Waits in its city until launched, up to ${def.strike.range} tiles away.`
       : u.type === 'missionary'
-        ? 'Right-click to move. Stand next to or inside a city of another faith, then preach.'
-        : `Right-click to move or attack.${isRanged(def) ? ' Ranged units strike from two tiles away.' : ''}`;
+        ? `${act('Right-click to move.', 'Tap a tile to see the path, then tap again to move.')} Stand next to or inside a city of another faith, then preach.`
+        : `${act('Right-click to move or attack.', 'Tap a tile to see the path or the odds, then tap again to go. Hold a tile to inspect it, or to move onto your own units.')}${isRanged(def) ? ' Ranged units strike from two tiles away.' : ''}`;
     el.innerHTML = `
       <div class="up-actions">${actions.join('')}</div>
       <div class="up-card">
