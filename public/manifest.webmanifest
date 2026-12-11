@@ -1,0 +1,20 @@
+{
+  "name": "Stratagem",
+  "short_name": "Stratagem",
+  "description": "A turn-based 4X strategy game of Western Europe, from 500 BC or 1400 AD to the Space Age.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#0a1117",
+  "theme_color": "#0b141b",
+  "categories": ["games", "strategy"],
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
