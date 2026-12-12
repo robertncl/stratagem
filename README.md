@@ -36,6 +36,17 @@ npm run preview    # serves dist/ at http://localhost:4173
 
 `dist/` uses relative paths, so any static web server can host it, at any path. It has to be **served over HTTP**: opening `dist/index.html` straight from disk (`file://`) shows a blank page, because browsers block module scripts there.
 
+### Playing on a phone
+
+The game plays in a phone's browser, by touch, upright or on its side (see Controls below). Hosted over **HTTPS** (or on `localhost`), the built site is also an installable app:
+
+- **Install it.** On Android, open the site in Chrome and choose **Install app** (or **Add to Home screen**) from the menu. On an iPhone or iPad, open it in Safari, tap **Share**, then **Add to Home Screen**. It opens full screen, with its own icon.
+- **Offline.** After the first visit, a service worker keeps every file of the game on the device, so it starts and plays with no connection, the game guide included.
+- **Updates.** When you deploy a new build, a game that is open keeps the version it started with. The new one takes over once every open copy of the game has been closed.
+- **Saves** stay on the device. On an iPhone or iPad, the home-screen app keeps its own storage, apart from Safari's, so games saved in one don't appear in the other.
+
+`npm run dev` doesn't install the service worker, so it never serves stale files while you work; `npm run preview` does.
+
 ## The game
 
 - **Map.** About 4,600 hexes (58 × 80, each about 40 km across), generated from real geography: coastlines from Ireland to the Balkans and Tunis, the Alps, Pyrenees and Apennines, 26 rivers (they act as roads and add gold), forests, marshes and resources. New cities take the name of the nearest real town.
@@ -123,6 +134,8 @@ To save that all-AI game's timeline and war log to a file, set `STRATAGEM_SIM_OU
 ```
 index.html           page shell: map canvas, HUD and <dialog>s
 guide.html           the game guide (a second page of the site)
+public/              the app manifest and icons, copied into the build as they are
+build/pwa.ts         Vite plugin: writes the service worker (sw-template.js) that keeps the build offline
 src/main.ts          entry point: wires the menu to createGame()
 src/core/            pure game logic: no DOM, runs headless
   era.ts             the two start eras (1400 AD, 500 BC) and their calendars

@@ -39,5 +39,15 @@ window.addEventListener('pagehide', () => app.flushAutosave());
 document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && app.flushAutosave());
 music.setScene({ kind: 'menu' });
 
+// the built site keeps itself on the device, to play offline and install as an app
+if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('service worker:', e));
+    // saves live in localStorage: once installed, ask the browser not to clear it when space runs low
+    // (not before: some browsers ask the player for permission)
+    if (matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) void navigator.storage?.persist?.();
+  });
+}
+
 // handy for debugging from the console
 Object.assign(window, { stratagem: app, stratagemMusic: music });
