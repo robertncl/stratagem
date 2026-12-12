@@ -368,7 +368,37 @@ export class App {
     $('btn-endturn').addEventListener('click', () => this.endTurnButton());
     $('tb-research').addEventListener('click', () => this.openTech());
     $('btn-tech').addEventListener('click', () => this.openTech());
+    // small screens: the screens fold into a menu, and the Chronicle and minimap open on demand
+    const topbar = $('topbar');
+    const setMenu = (open: boolean) => {
+      topbar.classList.toggle('menu-open', open);
+      $('btn-more').setAttribute('aria-expanded', String(open));
+    };
+    $('btn-more').addEventListener('click', () => setMenu(!topbar.classList.contains('menu-open')));
+    // a choice from the menu, or a touch anywhere else, folds it away
+    $('tb-menu').addEventListener('click', (e) => (e.target as HTMLElement).closest('button') && setMenu(false));
+    document.addEventListener('pointerdown', (e) => {
+      if (topbar.classList.contains('menu-open') && !topbar.contains(e.target as Node)) setMenu(false);
+    });
+    const setLog = (open: boolean) => {
+      document.body.classList.toggle('log-open', open);
+      $('btn-log').setAttribute('aria-expanded', String(open));
+      if (open) {
+        $('log').classList.remove('collapsed');
+        $('log-toggle').setAttribute('aria-expanded', 'true');
+        this.renderLog();
+      }
+    };
+    $('btn-log').addEventListener('click', () => setLog(!document.body.classList.contains('log-open')));
+    $('btn-minimap').innerHTML = ico('map');
+    $('btn-minimap').addEventListener('click', () => {
+      const open = document.body.classList.toggle('minimap-open');
+      $('btn-minimap').setAttribute('aria-expanded', String(open));
+      this.requestRender();
+    });
     $('log-toggle').addEventListener('click', () => {
+      // opened from the menu on a small screen, the Chronicle's head closes it
+      if (document.body.classList.contains('log-open')) return setLog(false);
       const collapsed = $('log').classList.toggle('collapsed');
       $('log-toggle').setAttribute('aria-expanded', String(!collapsed));
       if (!collapsed) this.renderLog();
@@ -980,7 +1010,7 @@ export class App {
     const p = g.player(this.me);
     ($('tb-swatch') as HTMLElement).style.background = p.color;
     $('tb-nation').textContent = p.name;
-    $('tb-faith').innerHTML = p.religion ? `${faithIcon(p.religion, 16)} ${RELIGIONS[p.religion].name}` : '';
+    $('tb-faith').innerHTML = p.religion ? `${faithIcon(p.religion, 16)} <span class="tb-faith-name">${RELIGIONS[p.religion].name}</span>` : '';
     $('tb-faith').title = p.religion ? `State religion: ${RELIGIONS[p.religion].name}` : '';
     const t = this.empireTotals();
     $('tb-sci').textContent = `+${t.sci}`;
@@ -988,7 +1018,7 @@ export class App {
     $('tb-cult').textContent = `+${t.culture}`;
     const cities = g.citiesOf(this.me).length;
     $('tb-pop').textContent = `${cities} ${cities === 1 ? 'city' : 'cities'} · ${t.pop}`;
-    $('tb-turn').innerHTML = `Turn ${g.s.turn}/${g.s.maxTurns} · <b>${formatYear(g.year())}</b>`;
+    $('tb-turn').innerHTML = `Turn ${g.s.turn}<span class="tb-max">/${g.s.maxTurns}</span> · <b>${formatYear(g.year())}</b>`;
     this.renderResearchMeter(t.sci);
   }
 
@@ -1135,6 +1165,22 @@ export class App {
     this.cityPanel = id;
     document.body.classList.add('city-open');
     this.renderCityPanel();
+    this.keepCityInView(id);
+  }
+
+  /** On a phone the city panel is a sheet over the lower map: bring the city up into the strip above it. */
+  private keepCityInView(id: number) {
+    const city = this.game.city(id);
+    const panel = $('city-panel');
+    if (!city || panel.hidden) return;
+    const sheet = panel.getBoundingClientRect();
+    // only when the panel spans the screen (a sheet), not when it stands at the side
+    if (sheet.width < window.innerWidth - 2) return;
+    const [, y] = this.renderer.tileScreenPos(city.tile);
+    const top = $('topbar').getBoundingClientRect().bottom;
+    if (y > top + 40 && y < sheet.top - 40) return;
+    this.renderer.pan(0, (top + sheet.top) / 2 - y);
+    this.requestRender();
   }
 
   private closeCityPanel() {

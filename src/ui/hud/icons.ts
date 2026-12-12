@@ -52,6 +52,8 @@ export const ICONS: Record<string, string> = {
   hp: S(`<path d="M12 20.5S3.5 15.2 3.5 9.2A4.4 4.4 0 0 1 12 7.4a4.4 4.4 0 0 1 8.5 1.8c0 6-8.5 11.3-8.5 11.3z" fill="#e2564a" stroke="#5c1610" stroke-width="1.2"/>`),
   // an hourglass, for turns
   turn: S(`<path d="M6 3h12M6 21h12M7.5 3c0 5 4.5 6 4.5 9s-4.5 4-4.5 9M16.5 3c0 5-4.5 6-4.5 9s4.5 4 4.5 9" fill="none" stroke="#e6c36b" stroke-width="1.6" stroke-linecap="round"/><path d="M9.4 18.6 12 15.8l2.6 2.8z" fill="#e6c36b"/>`),
+  // a folded map, for the minimap
+  map: S(`<path d="M3 5.5 8.5 3.5 15.5 6 21 4v14.5L15.5 20.5 8.5 18 3 20z" fill="#d8c79a" stroke="#4a3418" stroke-width="1.3" stroke-linejoin="round"/><path d="M8.5 3.5V18M15.5 6v14.5" stroke="#4a3418" stroke-width="1.1"/><path d="M5 10.5c2 .4 3-1.2 5-.4s2.6 2.4 5 1.6 2.8-1.8 4.6-1.2" fill="none" stroke="#3f7fae" stroke-width="1.3"/>`),
   // a population figure
   pop: S(`<circle cx="12" cy="7" r="3.6" fill="#ebe3cf" stroke="#3a3324" stroke-width="1.1"/><path d="M4.8 21c.6-5 3.4-7.6 7.2-7.6s6.6 2.6 7.2 7.6z" fill="#ebe3cf" stroke="#3a3324" stroke-width="1.1"/>`),
 };
