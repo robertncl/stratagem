@@ -22,6 +22,7 @@ import { RESOURCES, ResourceId } from '../core/data/terrain';
 import { LUXURY_CULTURE, LUXURY_GOLD_PCT, luxuryKinds } from '../core/rules/resources';
 import { CULTURES, cultureOf } from './music/cultures';
 import { sfx } from './sfx/synth';
+import { act, touchUI } from './input-mode';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -327,7 +328,7 @@ export function showTech(g: Game, h: TechHandlers) {
   const name = (id: string) => TECH_LIST.find((x) => x.id === id)!.name;
   const banner = goal
     ? `<div class="tech-goal"><span>Goal: <b>${esc(name(goal))}</b> · ${path.length} tech${path.length === 1 ? '' : 's'} · about ${turnsFor(goalCost)} turns</span><button data-goal-clear>Clear goal</button></div>`
-    : `<div class="tech-goal muted">Click an available technology to study it, or a locked one to make it your goal: research then works toward it step by step. Hover a technology to see what it needs.</div>`;
+    : `<div class="tech-goal muted">${act('Click', 'Tap')} an available technology to study it, or a locked one to make it your goal: research then works toward it step by step.${act(' Hover a technology to see what it needs.', '')}</div>`;
   $('tech-body').innerHTML =
     banner +
     `<div class="tech-tree">${eras
@@ -496,13 +497,22 @@ export function showHelp(g?: Game) {
   $('help-body').innerHTML = `
   <p class="help-guide">This is the short version. The <a href="guide.html" target="_blank" rel="noopener">full game guide ↗</a> covers every rule, unit, building and tech in detail.</p>
   <div class="help-cols">
-    <div><h2>Controls</h2><ul>
+    <div><h2>Controls</h2><ul>${
+      touchUI()
+        ? `
+      <li><b>Tap</b> a unit or city to select it, and tap a city twice to open it.</li>
+      <li>With a unit selected, <b>tap</b> a tile to see the path (numbers mark where each turn ends) or the odds of an attack, then <b>tap it again</b> to go.</li>
+      <li><b>Hold</b> a tile to see what it holds and yields. With a unit selected, holding previews a move there, even onto your own units or into your city: tap again to go.</li>
+      <li><b>Drag</b> to pan and <b>pinch</b> to zoom. Tap the minimap, a notification or a Chronicle entry to jump there.</li>
+      <li>The buttons by the unit's portrait fortify, sleep, skip, found cities, preach and launch. The button in the corner ends the turn.</li>`
+        : `
       <li><b>Left-click</b> a unit or city to select it.</li>
       <li><b>Right-click</b> (or left-click empty ground while a unit is selected) to move or attack. Hover to preview the path; numbers mark where each turn ends.</li>
-      <li><b>Drag</b> to pan, <b>wheel</b> or <kbd>+</kbd>/<kbd>−</kbd> to zoom, arrow keys to scroll.</li>
+      <li><b>Drag</b> to pan, <b>wheel</b> or <kbd>+</kbd>/<kbd>−</kbd> to zoom, arrow keys to scroll. On a touch screen, tap twice to move and pinch to zoom.</li>
       <li><kbd>Space</kbd>/<kbd>N</kbd> next unit · <kbd>F</kbd> fortify · <kbd>S</kbd> sleep · <kbd>B</kbd> found city · <kbd>P</kbd> preach · <kbd>L</kbd> launch · <kbd>C</kbd> centre · <kbd>Del</kbd> disband</li>
       <li>Click the minimap or a log entry to jump there.</li>
-      <li><kbd>Enter</kbd> end turn · <kbd>T</kbd> research · <kbd>D</kbd> diplomacy · <kbd>E</kbd> empire · <kbd>M</kbd> sound on/off · <kbd>Shift</kbd>+<kbd>M</kbd> music on/off · <kbd>Esc</kbd> deselect / menu</li>
+      <li><kbd>Enter</kbd> end turn · <kbd>T</kbd> research · <kbd>D</kbd> diplomacy · <kbd>E</kbd> empire · <kbd>M</kbd> sound on/off · <kbd>Shift</kbd>+<kbd>M</kbd> music on/off · <kbd>Esc</kbd> deselect / menu</li>`
+    }
     </ul></div>
     <div><h2>Expand &amp; exploit</h2><ul>
       <li>Settlers found cities (3+ tiles apart, not in foreign land). New cities take the name of the nearest real town.</li>
@@ -511,7 +521,7 @@ export function showHelp(g?: Game) {
       <li>Learn <b>Sailing</b> to embark onto coastal waters (a whole turn to embark/land), <b>Navigation</b> for the open sea.</li>
     </ul></div>
     <div><h2>Exterminate</h2><ul>
-      <li>Attack odds depend on strength ratio, terrain, fortification, walls and veterancy — hover an enemy to see the forecast.</li>
+      <li>Attack odds depend on strength ratio, terrain, fortification, walls and veterancy — ${act('hover', 'tap')} an enemy to see the forecast.</li>
       <li>Archers and siege engines shoot two tiles without retaliation; siege is doubly effective against cities.</li>
       <li>Kill every defender, then march a melee or mounted unit in to capture a city.</li>
       <li>Peace treaties last at least 10 turns.</li>
@@ -521,11 +531,11 @@ export function showHelp(g?: Game) {
       <li>Your <b>state religion</b> is your capital's. Cities of another faith are in dissent: −${Math.round(DISSENT_PROD_PCT * 100)}% production, and they resist longer when conquered.</li>
       <li>Cities press their faith on others within 6 tiles. Size, Temples and some wonders add pressure, and a city that is outweighed converts.</li>
       <li>Holy cities (${classical ? 'Cumae, Gadir, Cenabum and Uppsala at first' : 'Rome, Tunis'}) give +${HOLY_CITY.gold} gold and +${HOLY_CITY.culture} culture, send out +${HOLY_CITY.pressure} pressure and never convert. ${classical ? 'The first great power to learn <b>Monotheism</b> founds Catholicism in its capital, the first to learn <b>Theology</b> Islam, and the first to learn <b>Printing Press</b> starts the Reformation. Once a world faith exists the old gods wane, and a realm of the old gods that learns its founding tech converts.' : 'The first great power to learn <b>Printing Press</b> starts the Reformation in its capital.'}</li>
-      <li>With <b>Theology</b>, cities train <b>Missionaries</b>. Next to or inside a city of another faith, press <kbd>P</kbd> to convert it at once.</li>
+      <li>With <b>Theology</b>, cities train <b>Missionaries</b>. Next to or inside a city of another faith, ${act('press <kbd>P</kbd>', 'tap <b>Preach</b>')} to convert it at once.</li>
     </ul></div>
     <div><h2>Super weapons</h2><ul>
       <li>With <b>Nuclear Fission</b>, build the <b>Manhattan Project</b> to develop the bomb. Then cities can build <b>Atomic Bombs</b> (range 10, blast radius 1) and, with <b>Rocketry</b>, <b>Nuclear Missiles</b> (range 24, blast radius 2).</li>
-      <li>Select one and press <kbd>L</kbd>, then click a target. The blast is previewed in red. Every unit in it dies, yours included, and cities in it lose most of their people and many buildings.</li>
+      <li>${act('Select one and press <kbd>L</kbd>, then click a target.', 'Select one and tap <b>Launch</b>, then tap a target twice.')} The blast is previewed in red. Every unit in it dies, yours included, and cities in it lose most of their people and many buildings.</li>
       <li>Land in the blast yields nothing for ${FALLOUT_TURNS} turns. Striking a realm you are at peace with means war, and other powers will be readier to make war on you.</li>
       <li>A <b>Missile Shield</b> (Satellites) shoots down ${Math.round(SHIELD_CHANCE * 100)}% of strikes aimed within ${SHIELD_RANGE} tiles of its city.</li>
     </ul></div>

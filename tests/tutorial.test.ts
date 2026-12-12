@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import { RESOURCES, TERRAIN } from '../src/core/data/terrain';
 import { neighbors } from '../src/core/hex';
@@ -50,6 +50,20 @@ describe('tutorial', () => {
       const html = s.body(t);
       expect(html.length, s.title).toBeGreaterThan(100);
       expect(html, s.title).not.toMatch(/undefined|NaN|\[object/);
+    }
+  });
+
+  it('speaks to a finger on a touch screen: no clicks, hovering or keys', () => {
+    const { t } = setup();
+    const read = () => TUTORIAL_STEPS.map((s) => (s.enter?.(t), s.body(t))).join('\n');
+    expect(read()).toMatch(/right-click/i);
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(pointer: coarse)' }));
+    try {
+      const html = read();
+      expect(html).not.toMatch(/click|hover|<kbd>/i);
+      expect(html).toMatch(/\btap\b/i);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 

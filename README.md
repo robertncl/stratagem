@@ -91,7 +91,9 @@ npm run preview    # serves dist/ at http://localhost:4173
 | --- | --- |
 | Left-click | Select a unit or city. Click a city twice to open it. |
 | Right-click, or left-click empty ground with a unit selected | Move or attack. Hover to preview the path and combat odds. |
-| Drag, or arrow keys | Pan |
+| Tap (touch screen) | Select a unit or city; tap a city twice to open it. With a unit selected, tap a tile to preview the path or the combat odds, then tap it again to move or attack. |
+| Hold (touch screen) | Inspect a tile. With a unit selected, preview a move there, even onto your own units or into your city, then tap to go. |
+| Drag (one finger, or two while pinching), or arrow keys | Pan |
 | Wheel, pinch, or `+` / `−` | Zoom |
 | Minimap, notification or chronicle entry | Click to jump there (right-click a notification to dismiss it) |
 | `Space` / `N` | Next unit |
@@ -136,6 +138,7 @@ src/core/            pure game logic: no DOM, runs headless
   bot/               a bot for the human seat, rule checks and whole-game playthroughs (testing)
 src/ui/
   app.ts             App: input, HUD, selection, city panel, turn flow
+  input-mode.ts      mouse or touch: which the player uses, for the wording of hints
   sfx/               sound effects: which cue goes with what (cues.ts), Web Audio synthesis (synth.ts)
   music/             the soundtrack: composer (score.ts), the realms' musical cultures (cultures.ts), synthesized orchestra and folk instruments (instruments.ts), player (player.ts)
   renderer.ts        canvas map and minimap drawing

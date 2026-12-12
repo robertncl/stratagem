@@ -550,6 +550,7 @@ body.city-open #corner { right: calc(min(360px, 42vw) + 24px); }
 #tooltip[hidden] { display: none; }
 #tooltip h4 { margin: 0 0 3px; font: 600 12.5px var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold-bright); }
 #tooltip .odds { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+#tooltip .tap-again { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); font: 600 12px var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold-bright); }
 
 #toast {
   position: absolute;
@@ -799,6 +800,14 @@ body:has(#selection:not([hidden])) #coach { max-height: max(240px, calc(100vh - 
 .era-opt b { font: 600 15px var(--display); letter-spacing: 0.04em; }
 .era-opt small { color: var(--muted); font-size: 12px; line-height: 1.35; }
 .era-opt.on { background: linear-gradient(180deg, #5a4a24, #2e2510); border-color: var(--gold-bright); }
+
+/* ------------------------------------------------------------------ touch */
+
+/* Fingers: no grey flash on tap, no double-tap zoom, no text selection or
+   callout when a finger rests on the HUD, and no key hints on the buttons. */
+html { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+body.touch #app { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.touch button kbd { display: none; }
 
 /* ------------------------------------------------------------ small screens */
 
