@@ -23,36 +23,49 @@ function h(x: number, y: number, seed: number): number {
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
-/** Value noise that wraps every `px` cells horizontally and `py` vertically. */
-function periodicNoise(u: number, v: number, px: number, py: number, seed: number): number {
-  const x0 = Math.floor(u);
-  const y0 = Math.floor(v);
-  const fx = smooth(u - x0);
-  const fy = smooth(v - y0);
-  const xa = ((x0 % px) + px) % px;
-  const xb = (xa + 1) % px;
-  const ya = ((y0 % py) + py) % py;
-  const yb = (ya + 1) % py;
-  const a = h(xa, ya, seed);
-  const b = h(xb, ya, seed);
-  const c = h(xa, yb, seed);
-  const d = h(xb, yb, seed);
-  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
-}
-
-/** Fractal noise over a texture coordinate in [0,1)², periodic at the edges. */
-function fbm(s: number, t: number, cellsX: number, cellsY: number, octaves: number, seed: number): number {
-  let sum = 0;
+/**
+ * Fractal noise over the whole texture, periodic at the edges. Each octave's
+ * lattice is hashed once, and its per-column terms are shared by every row.
+ */
+function fbmField(cellsX: number, cellsY: number, octaves: number, seed: number): Float64Array {
+  const out = new Float64Array(SIZE * SIZE);
+  const xa = new Int32Array(SIZE);
+  const xb = new Int32Array(SIZE);
+  const fx = new Float64Array(SIZE);
   let amp = 1;
   let norm = 0;
   for (let o = 0; o < octaves; o++) {
     const kx = cellsX << o;
     const ky = cellsY << o;
-    sum += periodicNoise(s * kx, t * ky, kx, ky, seed + o * 31) * amp;
+    const grid = new Float64Array(kx * ky);
+    for (let y = 0; y < ky; y++) for (let x = 0; x < kx; x++) grid[y * kx + x] = h(x, y, seed + o * 31);
+    for (let x = 0; x < SIZE; x++) {
+      const u = (x / SIZE) * kx;
+      const x0 = Math.floor(u);
+      fx[x] = smooth(u - x0);
+      xa[x] = x0 % kx;
+      xb[x] = (xa[x] + 1) % kx;
+    }
+    for (let y = 0; y < SIZE; y++) {
+      const v = (y / SIZE) * ky;
+      const y0 = Math.floor(v);
+      const fy = smooth(v - y0);
+      const ra = (y0 % ky) * kx;
+      const rb = (((y0 % ky) + 1) % ky) * kx;
+      const row = y * SIZE;
+      for (let x = 0; x < SIZE; x++) {
+        const a = grid[ra + xa[x]];
+        const b = grid[ra + xb[x]];
+        const c = grid[rb + xa[x]];
+        const d = grid[rb + xb[x]];
+        out[row + x] += (a + (b - a) * fx[x] + (c - a) * fy + (a - b - c + d) * fx[x] * fy) * amp;
+      }
+    }
     norm += amp;
     amp *= 0.5;
   }
-  return sum / norm;
+  for (let i = 0; i < out.length; i++) out[i] /= norm;
+  return out;
 }
 
 interface Style {
@@ -120,21 +133,23 @@ function generate(style: Style, seed: number): HTMLCanvasElement {
   const dark = hex(style.dark);
   const light = hex(style.light);
   const accent = style.accent ? hex(style.accent.color) : null;
+  const base = fbmField(style.cells[0], style.cells[1], style.octaves, seed);
+  const warps = style.ripples ? fbmField(3, 3, 2, seed + 101) : null;
+  const accents = style.accent ? fbmField(style.accent.cells[0], style.accent.cells[1], 3, seed + 57) : null;
   for (let y = 0; y < SIZE; y++) {
     const t = y / SIZE;
     for (let x = 0; x < SIZE; x++) {
-      const s = x / SIZE;
-      let n = fbm(s, t, style.cells[0], style.cells[1], style.octaves, seed);
+      let n = base[y * SIZE + x];
       n = Math.min(1, Math.max(0, (n - 0.5) * 1.6 + 0.5));
-      if (style.ripples) {
-        const warp = fbm(s, t, 3, 3, 2, seed + 101) * 6;
+      if (warps && style.ripples) {
+        const warp = warps[y * SIZE + x] * 6;
         n = n * 0.6 + 0.4 * (0.5 + 0.5 * Math.sin((t * style.ripples + warp) * Math.PI * 2));
       }
       let r = dark[0] + (light[0] - dark[0]) * n;
       let g = dark[1] + (light[1] - dark[1]) * n;
       let b = dark[2] + (light[2] - dark[2]) * n;
-      if (accent && style.accent) {
-        const a = fbm(s, t, style.accent.cells[0], style.accent.cells[1], 3, seed + 57);
+      if (accent && accents && style.accent) {
+        const a = accents[y * SIZE + x];
         const k = Math.min(1, Math.max(0, (a - style.accent.threshold) * 6));
         r += (accent[0] - r) * k * 0.8;
         g += (accent[1] - g) * k * 0.8;
