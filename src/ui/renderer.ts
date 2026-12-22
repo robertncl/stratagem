@@ -305,6 +305,8 @@ export class Renderer {
     this.isWater = Uint8Array.from(map.tiles, (t) => (TERRAIN[t.t].water ? 1 : 0));
     for (const kind of ['terrain', 'politics'] as LayerKind[]) this.chunks[kind].clear();
     this.chunkPixels = 0;
+    // keyed by player id, and another game's players have other colours
+    this.minimapColors.clear();
     this.shownHuman = -2;
     this.invalidate();
   }
