@@ -695,7 +695,13 @@ export class App {
     if ((isRanged(UNITS[u.type]) || distance(g.map, u.tile, tile) === 1) && g.canAttack(u, tile)) {
       this.combatSound(type, g.attack(u, tile));
     } else {
+      const from = u.tile;
+      const path = findPath(g, u, tile) ?? [];
       const res = g.moveUnit(u, tile);
+      if (res.moved && g.unit(u.id)) {
+        const steps = path.findIndex((p) => p.tile === u.tile) + 1;
+        if (steps) this.renderer.glide(u.id, [from, ...path.slice(0, steps).map((p) => p.tile)]);
+      }
       if (res.combat) this.combatSound(type, res.combat);
       else if (res.capturedCity) sfx.play('capture');
       else if (res.moved) {

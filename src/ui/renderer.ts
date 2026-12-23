@@ -74,6 +74,17 @@ interface BlastEffect {
 
 const BLAST_MS = 1800;
 
+/** A unit sliding along the tiles it has just crossed. */
+interface Glide {
+  path: number[];
+  start: number;
+  ms: number;
+}
+
+/** Time to cross one tile, and at most for a whole move: short of the pause before the next unit is chosen (App.afterAction). */
+const GLIDE_STEP_MS = 90;
+const GLIDE_MAX_MS = 240;
+
 /** The radiation trefoil, centred on (x, y). */
 export function drawTrefoil(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, bg: string, fg: string) {
   ctx.beginPath();
@@ -319,6 +330,7 @@ export class Renderer {
     this.chunkPixels = 0;
     // keyed by player id, and another game's players have other colours
     this.minimapColors.clear();
+    this.glides.clear();
     this.shownHuman = -2;
     this.invalidate();
   }
@@ -419,6 +431,25 @@ export class Renderer {
       ctx.stroke();
     }
     return this.blastEffects.length > 0;
+  }
+
+  private glides = new Map<number, Glide>();
+
+  /** Slide a unit along `path`, from the tile it left to the one it stands on now. */
+  glide(unit: number, path: number[]) {
+    if (path.length < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    this.glides.set(unit, { path, start: performance.now(), ms: Math.min(GLIDE_MAX_MS, GLIDE_STEP_MS * (path.length - 1)) });
+    this.onNeedsRedraw?.();
+  }
+
+  /** Where a gliding unit is now, in art units. */
+  private glidePos(g: Glide, now: number): [number, number] {
+    const t = Math.min(1, Math.max(0, (now - g.start) / g.ms));
+    const at = t * (2 - t) * (g.path.length - 1);
+    const i = Math.min(g.path.length - 2, Math.floor(at));
+    const [ax, ay] = this.art[g.path[i]];
+    const [bx, by] = this.art[g.path[i + 1]];
+    return [ax + (bx - ax) * (at - i), ay + (by - ay) * (at - i)];
   }
 
   tileScreenPos(tile: number): [number, number] {
@@ -676,11 +707,18 @@ export class Renderer {
     const cities = tiles.map((t) => g.cityAt(t)).filter((c): c is City => !!c && g.isExplored(c.tile));
     for (const city of cities) this.drawCity(city);
 
-    // units (visible tiles only)
+    // units (visible tiles only), those on the move over the rest
+    const now = performance.now();
+    for (const [id, gl] of this.glides) if (now - gl.start >= gl.ms || g.unit(id)?.tile !== gl.path[gl.path.length - 1]) this.glides.delete(id);
     for (const t of tiles) {
       if (human >= 0 && !g.visible[t]) continue;
-      const units = g.unitsAt(t);
+      let units = g.unitsAt(t);
+      if (this.glides.size) units = units.filter((u) => !this.glides.has(u.id));
       if (units.length) this.drawUnits(t, units, ov.selectedUnit);
+    }
+    for (const [id, gl] of this.glides) {
+      const u = g.unit(id)!;
+      this.drawUnits(u.tile, [u], ov.selectedUnit, this.glidePos(gl, now));
     }
 
     if (ov.cityTiles) this.drawCityTiles(ov.cityTiles, true);
@@ -693,7 +731,7 @@ export class Renderer {
       this.drawCityLabel(city.name, city.pop, g.player(city.owner).color, x, y + HEX * 0.66 * z + 4, city.isCapital, city.owner === human, city.religion);
     }
 
-    const animating = this.drawBlasts();
+    const animating = this.drawBlasts() || this.glides.size > 0;
     const unfinished = pending || this.spritesPending;
     if (animating || (unfinished && !zooming)) this.onNeedsRedraw?.();
     else if (unfinished) this.redrawWhenSettled();
@@ -1943,17 +1981,18 @@ export class Renderer {
     return { canvas, w, h };
   }
 
-  private drawUnits(tile: number, units: Unit[], selected: Unit | null) {
+  /** The units of one tile, drawn as its strongest (or selected) one; `at` is where a unit on the move is, in art units. */
+  private drawUnits(tile: number, units: Unit[], selected: Unit | null, at?: [number, number]) {
     const ctx = this.ctx;
     const g = this.game;
     const z = this.camera.zoom * S;
-    const hasCity = !!g.cityAt(tile);
-    const [cx, cy] = this.art[tile];
+    const hasCity = !at && !!g.cityAt(tile);
+    const [cx, cy] = at ?? this.art[tile];
     const sel = selected && selected.tile === tile ? selected : null;
     const top =
       sel ??
       [...units].sort((a, b) => UNITS[b.type].defense + UNITS[b.type].attack - (UNITS[a.type].defense + UNITS[a.type].attack))[0];
-    if (z >= MODEL_ZOOM && this.drawUnitModel(tile, top, units.length, !!sel)) return;
+    if (z >= MODEL_ZOOM && this.drawUnitModel(tile, top, units.length, !!sel, at)) return;
     const x = hasCity ? cx - 15 : cx;
     const y = hasCity ? cy - 11 : cy - 2;
     const color = g.player(top.owner).color;
@@ -2069,7 +2108,7 @@ export class Renderer {
   }
 
   /** The top unit of a stack as a 3D model on a team-coloured base. False if no sprite is ready. */
-  private drawUnitModel(tile: number, top: Unit, count: number, selected: boolean): boolean {
+  private drawUnitModel(tile: number, top: Unit, count: number, selected: boolean, at?: [number, number]): boolean {
     if (!this.models) return false;
     const ctx = this.ctx;
     const g = this.game;
@@ -2087,8 +2126,8 @@ export class Renderer {
     const sprite = res.sprite;
     if (!sprite) return false;
 
-    const [cx, cy] = this.art[tile];
-    const inCity = !!g.cityAt(tile);
+    const [cx, cy] = at ?? this.art[tile];
+    const inCity = !at && !!g.cityAt(tile);
     // ground point: a little below centre, or at the front-left of a town,
     // smaller, so the town stays in view
     const x = inCity ? cx - 15 : cx;
