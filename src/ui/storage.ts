@@ -35,9 +35,9 @@ export function save(game: Game, key: string): boolean {
 }
 
 export function load(key: string): Game | null {
-  const json = localStorage.getItem(PREFIX + key);
-  if (!json) return null;
   try {
+    const json = localStorage.getItem(PREFIX + key);
+    if (!json) return null;
     return Game.deserialize(json);
   } catch (e) {
     console.warn('Load failed', e);
@@ -45,11 +45,12 @@ export function load(key: string): Game | null {
   }
 }
 
+/** What a slot holds; null if it is empty, damaged, or the browser refuses storage (which throws). */
 export function info(key: string): SaveInfo | null {
-  const raw = localStorage.getItem(PREFIX + key + ':info');
-  if (!raw) return null;
   try {
-    return JSON.parse(raw) as SaveInfo;
+    const s = JSON.parse(localStorage.getItem(PREFIX + key + ':info') ?? 'null') as SaveInfo | null;
+    // the numbers are shown as they are
+    return s && typeof s.nation === 'string' && [s.turn, s.year, s.savedAt].every(Number.isFinite) ? s : null;
   } catch {
     return null;
   }
