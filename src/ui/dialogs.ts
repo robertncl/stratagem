@@ -203,7 +203,7 @@ function showSlots(h: MenuHandlers, mode: 'load' | 'save', inGame: boolean) {
 }
 
 /** The realm first selected for each start era. */
-const DEFAULT_REALM: Record<StartEra, string> = { medieval: 'france', classical: 'rome' };
+export const DEFAULT_REALM: Record<StartEra, string> = { medieval: 'france', classical: 'rome' };
 
 function showNewGame(h: MenuHandlers, inGame: boolean) {
   const body = $('menu-body');

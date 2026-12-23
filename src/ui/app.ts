@@ -1396,6 +1396,8 @@ export class App {
    */
   private scheduleAutosave() {
     this.flushAutosave();
+    // a link can start a self-playing game (see main.ts): it must not replace the player's own
+    if (this.autopilot) return;
     const game = this.game;
     let handle = 0;
     const idle = typeof window.requestIdleCallback === 'function';

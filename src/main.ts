@@ -1,7 +1,8 @@
 import './ui/styles.css';
+import { majorsOf } from './core/data/nations';
 import { createGame } from './core/setup';
 import { App } from './ui/app';
-import { installDialogFallbacks } from './ui/dialogs';
+import { DEFAULT_REALM, installDialogFallbacks } from './ui/dialogs';
 import { installIcons } from './ui/hud/icons';
 import { installInputMode } from './ui/input-mode';
 import { music } from './ui/music/player';
@@ -23,11 +24,14 @@ app.onTutorial = () => {
   const game = createGame({ humanNation: TUTORIAL.nation, difficulty: TUTORIAL.difficulty, seed: TUTORIAL.seed, revealMap: true });
   app.start(game, { tutorial: true });
 };
-// ?autoplay=50&nation=france&seed=3: a bot plays the human's realm, for testing in a browser
+// ?autoplay=50&nation=france&seed=3: a bot plays the human's realm, for testing in a browser.
+// Anyone can send such a link, so the bot's turns are not autosaved and an unknown realm falls back to the default
 const params = new URLSearchParams(location.search);
 const autoplay = Number(params.get('autoplay'));
 if (autoplay > 0) {
-  app.onNewGame(params.get('nation') ?? 'france', 'normal', Number(params.get('seed')) || undefined, false, params.get('era') === 'classical' ? 'classical' : 'medieval');
+  const era = params.get('era') === 'classical' ? 'classical' : 'medieval';
+  const nation = majorsOf(era).find((n) => n.id === params.get('nation'))?.id ?? DEFAULT_REALM[era];
+  app.onNewGame(nation, 'normal', Number(params.get('seed')) || undefined, false, era);
   app.autoplay(autoplay).then((r) => {
     console.info(`autoplay: ${r.turns} turns, ${r.problems.length} problems`);
     for (const p of r.problems) console.error(p);
