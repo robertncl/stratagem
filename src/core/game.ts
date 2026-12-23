@@ -31,6 +31,7 @@ import { Blast, decayFallout, launch } from './rules/nuclear';
 import { decayHazards, DisasterEvent, rollDisasters } from './rules/disasters';
 import { migrateReligion, onTechDiscovered, preach, seedCityFaith, spreadReligion, syncStateReligion } from './rules/religion';
 import { enterKind, findPath, isWaterTile, moveCost, ALL_MOVES, terrainAllowed } from './rules/movement';
+import { checkState } from './validate';
 import type { BuildItem, City, CityFocus, GameState, LogEntry, LogKind, Player, Relation, Unit } from './types';
 
 export type AIHook = (g: Game, pid: number) => void;
@@ -898,9 +899,10 @@ export class Game {
     return JSON.stringify(this.s);
   }
 
+  /** The game in a save. Throws if the save is damaged. */
   static deserialize(json: string): Game {
-    const s = JSON.parse(json) as GameState;
-    if (s.version !== 1) throw new Error('Unsupported save version');
+    const s: unknown = JSON.parse(json);
+    checkState(s);
     return new Game(s);
   }
 }
