@@ -177,6 +177,18 @@ interface Chunk {
   usedFrame: number;
 }
 
+/** A city's name plate, drawn once; w and h are its size in CSS pixels, without the padding. */
+interface Label {
+  canvas: HTMLCanvasElement;
+  w: number;
+  h: number;
+}
+
+/** Room around a label for its outline and shadow, in CSS pixels. */
+const LABEL_PAD = 6;
+/** Labels kept: about twice the cities of a long game. */
+const MAX_LABELS = 250;
+
 type LayerKind = 'terrain' | 'politics';
 
 export class Renderer {
@@ -1871,23 +1883,42 @@ export class Renderer {
     ctx.stroke();
   }
 
+  private labels = new Map<string, Label>();
+
+  /** A city's name plate, centred on x with its top at y. Drawn from a cache: its text and blurred shadow are slow. */
   private drawCityLabel(name: string, pop: number, color: string, x: number, y: number, capital: boolean, mine: boolean, faith?: ReligionId) {
-    const ctx = this.ctx;
-    const z = this.camera.zoom * S;
-    const size = Math.round(Math.max(10, Math.min(14, 11 * Math.sqrt(z))));
-    ctx.font = `${mine ? 600 : 500} ${size}px 'Palatino Linotype', Palatino, Georgia, serif`;
+    const size = Math.round(Math.max(10, Math.min(14, 11 * Math.sqrt(this.camera.zoom * S))));
+    const key = `${name}|${pop}|${color}|${size}|${capital}|${mine}|${faith}|${this.dpr}`;
+    let label = this.labels.get(key);
+    if (label) this.labels.delete(key);
+    else label = this.makeCityLabel(name, pop, color, size, capital, mine, faith);
+    // the most recently used last
+    this.labels.set(key, label);
+    if (this.labels.size > MAX_LABELS) this.labels.delete(this.labels.keys().next().value!);
+    // on whole pixels, so the text stays sharp
+    const d = this.dpr;
+    this.ctx.drawImage(label.canvas, Math.round((x - label.w / 2 - LABEL_PAD) * d) / d, Math.round((y - LABEL_PAD) * d) / d, label.canvas.width / d, label.canvas.height / d);
+  }
+
+  private makeCityLabel(name: string, pop: number, color: string, size: number, capital: boolean, mine: boolean, faith?: ReligionId): Label {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d')!;
+    const nameFont = `${mine ? 600 : 500} ${size}px 'Palatino Linotype', Palatino, Georgia, serif`;
+    ctx.font = nameFont;
     const tw = ctx.measureText(name).width;
     const badge = size + 4;
-    const faithW = faith ? size + 2 : 0;
-    const w = tw + badge + 12 + faithW;
+    const w = tw + badge + 12 + (faith ? size + 2 : 0);
     const h = size + 7;
-    const lx = x - w / 2;
+    // sizing the canvas resets its context
+    canvas.width = Math.ceil((w + LABEL_PAD * 2) * this.dpr);
+    canvas.height = Math.ceil((h + LABEL_PAD * 2) * this.dpr);
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, LABEL_PAD * this.dpr, LABEL_PAD * this.dpr);
     ctx.shadowColor = 'rgba(0,0,0,0.5)';
     ctx.shadowBlur = 4;
     ctx.shadowOffsetY = 1;
     ctx.fillStyle = 'rgba(14,13,16,0.86)';
     ctx.beginPath();
-    ctx.roundRect(lx, y, w, h, 4);
+    ctx.roundRect(0, 0, w, h, 4);
     ctx.fill();
     ctx.shadowColor = 'transparent';
     ctx.strokeStyle = color;
@@ -1895,18 +1926,19 @@ export class Renderer {
     ctx.stroke();
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.roundRect(lx + 2, y + 2, badge, h - 4, 3);
+    ctx.roundRect(2, 2, badge, h - 4, 3);
     ctx.fill();
     ctx.fillStyle = textColorFor(color);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `700 ${size - 1}px system-ui, sans-serif`;
-    ctx.fillText(String(pop), lx + 2 + badge / 2, y + h / 2 + 0.5);
+    ctx.fillText(String(pop), 2 + badge / 2, h / 2 + 0.5);
     ctx.fillStyle = '#f1ead6';
-    ctx.font = `${mine ? 600 : 500} ${size}px 'Palatino Linotype', Palatino, Georgia, serif`;
+    ctx.font = nameFont;
     ctx.textAlign = 'left';
-    ctx.fillText(name, lx + badge + 7, y + h / 2 + 0.5);
-    if (faith) drawFaithBadge(ctx, faith, lx + w - 4 - (size - 2) / 2, y + h / 2, (size - 2) / 2);
+    ctx.fillText(name, badge + 7, h / 2 + 0.5);
+    if (faith) drawFaithBadge(ctx, faith, w - 4 - (size - 2) / 2, h / 2, (size - 2) / 2);
+    return { canvas, w, h };
   }
 
   private drawUnits(tile: number, units: Unit[], selected: Unit | null) {
