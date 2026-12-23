@@ -46,6 +46,47 @@ describe('installable app', () => {
     }
   });
 
+  // runs the worker against a stand-in for the browser's caches
+  it('answers from its own cache only, and installs past the HTTP cache', async () => {
+    const dir = site({ 'index.html': 'page', 'assets/a.js': 'a' });
+    const on: Record<string, (e: any) => void> = {};
+    const added: { url: string; cache: string }[] = [];
+    const opened: string[] = [];
+    const cache = { addAll: async (reqs: typeof added) => void added.push(...reqs), match: async (req: any) => (req.url?.endsWith('a.js') ? 'mine' : undefined) };
+    const caches = {
+      open: async (name: string) => (opened.push(name), cache),
+      match: () => {
+        throw new Error('searched every cache of the origin');
+      },
+    };
+    class Request {
+      cache: string;
+      constructor(public url: string, init: { cache: string }) {
+        this.cache = init.cache;
+      }
+    }
+    try {
+      const sw = serviceWorker(dir, listFiles(dir));
+      const self = { addEventListener: (type: string, fn: (e: any) => void) => (on[type] = fn) };
+      new Function('self', 'caches', 'Request', 'location', 'fetch', sw)(self, caches, Request, { origin: 'https://x.test' }, async () => 'network');
+      let done: Promise<unknown> = Promise.resolve();
+      on.install({ waitUntil: (p: Promise<unknown>) => (done = p) });
+      await done;
+      expect(added.map((r) => r.url)).toEqual(['./', 'assets/a.js', 'index.html']);
+      expect(added.every((r) => r.cache === 'reload')).toBe(true);
+      const get = async (path: string) => {
+        let answer: Promise<unknown> = Promise.resolve();
+        on.fetch({ request: { method: 'GET', mode: 'cors', url: `https://x.test/${path}` }, respondWith: (p: Promise<unknown>) => (answer = p) });
+        return answer;
+      };
+      expect(await get('assets/a.js')).toBe('mine');
+      expect(await get('elsewhere.js')).toBe('network');
+      expect(new Set(opened)).toEqual(new Set([`stratagem-${read(sw).version}`]));
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
   it('has the manifest and icons the page names', () => {
     const page = readFileSync('index.html', 'utf8');
     expect(page).toContain('rel="manifest" href="manifest.webmanifest"');
