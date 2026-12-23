@@ -811,12 +811,17 @@ body.touch button kbd { display: none; }
 
 /* ------------------------------------------------------------ small screens */
 
-@media (max-width: 1440px) {
+/* The ribbon sheds its least useful parts first, so the Menu button never runs
+   off the right edge, even late in a game when the numbers are long. */
+@media (max-width: 1600px) {
   #topbar { gap: 12px; }
   .tb-yields { gap: 12px; }
   #tb-nation { display: none; }
 }
-@media (max-width: 1200px) {
+@media (max-width: 1360px) {
+  .tb-faith-name, .tb-max { display: none; }
+}
+@media (max-width: 1240px) {
   .tb-menu button { padding: 3px 6px; letter-spacing: 0.04em; }
   .tb-nation { display: none; }
   .tb-stat.pop { display: none; }
@@ -849,6 +854,32 @@ body.touch button kbd { display: none; }
   }
 }
 
+/* Tablets and phones: the screens' buttons no longer fit beside the yields. */
+@media (max-width: 1020px), (max-height: 500px) {
+  /* the screens fold into a menu under ☰, which stands over the toast and the tutorial card */
+  #topbar.menu-open { z-index: 35; }
+  #btn-more { display: block; flex: none; min-width: 42px; height: 32px; padding: 0 10px; font-size: 18px; line-height: 1; }
+  .tb-menu { display: none; }
+  #topbar.menu-open .tb-menu {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    position: absolute;
+    top: 100%;
+    right: calc(6px + env(safe-area-inset-right));
+    margin-top: 6px;
+    padding: 8px;
+    min-width: 200px;
+    background: var(--panel);
+    border-radius: var(--radius);
+    box-shadow: var(--frame);
+  }
+  #topbar.menu-open .tb-menu button { grid-column: 1 / -1; min-height: 42px; padding: 6px 14px; font-size: 12.5px; text-align: left; }
+  #topbar.menu-open .tb-menu #btn-music, #topbar.menu-open .tb-menu #btn-sound { grid-column: auto; display: grid; place-items: center; }
+  /* the tutorial points at a screen in the folded menu: point at the menu */
+  #topbar:has(.tb-menu .tut-glow):not(.menu-open) #btn-more { animation: tutglow 1.3s ease-in-out infinite; }
+}
+
 /* Phones, upright or on their side: the minimap folds away beside the turn
    button, the big screens fill the display, and buttons are big enough for a
    finger. Notches and rounded corners are kept clear. */
@@ -876,29 +907,6 @@ body.touch button kbd { display: none; }
   #btn-minimap .ico { width: 26px; height: 26px; }
   body.minimap-open #btn-minimap { border-color: var(--gold-bright); background: linear-gradient(180deg, #5a4a24, #2e2510); }
   .endturn { grid-area: turn; min-height: 50px; padding: 4px 10px; font-size: 13px; letter-spacing: 0.08em; }
-
-  /* the screens fold into a menu under ☰, which stands over the toast and the tutorial card */
-  #topbar.menu-open { z-index: 35; }
-  #btn-more { display: block; flex: none; min-width: 42px; height: 32px; padding: 0 10px; font-size: 18px; line-height: 1; }
-  .tb-menu { display: none; }
-  #topbar.menu-open .tb-menu {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-    position: absolute;
-    top: 100%;
-    right: calc(6px + env(safe-area-inset-right));
-    margin-top: 6px;
-    padding: 8px;
-    min-width: 200px;
-    background: var(--panel);
-    border-radius: var(--radius);
-    box-shadow: var(--frame);
-  }
-  #topbar.menu-open .tb-menu button { grid-column: 1 / -1; min-height: 42px; padding: 6px 14px; font-size: 12.5px; text-align: left; }
-  #topbar.menu-open .tb-menu #btn-music, #topbar.menu-open .tb-menu #btn-sound { grid-column: auto; display: grid; place-items: center; }
-  /* the tutorial points at a screen in the folded menu: point at the menu */
-  #topbar:has(.tb-menu .tut-glow):not(.menu-open) #btn-more { animation: tutglow 1.3s ease-in-out infinite; }
 
   #selection { left: calc(6px + env(safe-area-inset-left)); gap: 6px; }
   .up-actions { flex-direction: row; flex-wrap: wrap; margin-left: 0; gap: 5px; }
@@ -957,7 +965,6 @@ body.touch button kbd { display: none; }
     font-size: 13px;
   }
   .tb-yields { gap: 10px; }
-  .tb-faith-name, .tb-max { display: none; }
   .tb-turn { border: none; padding: 0; font-size: 12px; letter-spacing: 0.03em; }
   .research-meter { top: calc(48px + env(safe-area-inset-top)); left: calc(6px + env(safe-area-inset-left)); }
   .rm-ring { width: 46px; height: 46px; }
@@ -1002,6 +1009,17 @@ body.touch button kbd { display: none; }
   .cp-head .close { min-width: 40px; min-height: 36px; }
   .focus button, .build-list button { min-height: 40px; }
   body.city-open #corner, body.city-open #selection { display: none; }
+}
+
+/* Narrow phones: the ribbon keeps ☰ on the screen. */
+@media (max-width: 430px) {
+  #tb-faith { display: none; }
+}
+@media (max-width: 370px) {
+  #tb-gold .delta { display: none; }
+  .tb-yields, #topbar { gap: 6px; }
+  #topbar { font-size: 12px; }
+  .tb-turn { font-size: 11px; letter-spacing: 0; }
 }
 
 /* Phones on their side: little height, so the ribbon stays one line, the unit
