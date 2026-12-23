@@ -206,7 +206,7 @@ export class Renderer {
   /** bumped when the 3D models arrive, so terrain chunks redraw with them */
   private terrainVersion = 0;
   private frameNo = 0;
-  private vignette: { w: number; h: number; g: CanvasGradient } | null = null;
+  private vignette: HTMLCanvasElement | null = null;
   private minimapColors = new Map<string, string>();
   /** called when part of the map still needs redrawing in a later frame */
   onNeedsRedraw: (() => void) | null = null;
@@ -845,19 +845,25 @@ export class Renderer {
     }
   }
 
+  /** Darken the edges of the screen. The gradient is slow to fill, so it is painted once per canvas size and copied each frame. */
   private drawVignette() {
-    const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;
-    if (!this.vignette || this.vignette.w !== w || this.vignette.h !== h) {
-      const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.42, w / 2, h / 2, Math.hypot(w, h) * 0.56);
+    if (!w || !h) return;
+    let v = this.vignette;
+    if (!v || v.width !== w || v.height !== h) {
+      v = this.vignette = document.createElement('canvas');
+      v.width = w;
+      v.height = h;
+      const vc = v.getContext('2d')!;
+      const g = vc.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.42, w / 2, h / 2, Math.hypot(w, h) * 0.56);
       g.addColorStop(0, 'rgba(0,0,0,0)');
       g.addColorStop(1, 'rgba(0,0,0,0.32)');
-      this.vignette = { w, h, g };
+      vc.fillStyle = g;
+      vc.fillRect(0, 0, w, h);
     }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = this.vignette.g;
-    ctx.fillRect(0, 0, w, h);
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.ctx.drawImage(v, 0, 0);
   }
 
   // ======================================================== terrain layer
