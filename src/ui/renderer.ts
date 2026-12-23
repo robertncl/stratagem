@@ -360,6 +360,8 @@ export class Renderer {
     const now = performance.now();
     const z = this.camera.zoom;
     this.blastEffects = this.blastEffects.filter((b) => now - b.start < BLAST_MS);
+    // the fireball only fades, without growing or flashing
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     for (const b of this.blastEffects) {
       const t = (now - b.start) / BLAST_MS;
@@ -368,7 +370,7 @@ export class Renderer {
       if (b.intercepted) {
         // shot down high above the target
         const y = y0 - HEX * z * 2.4;
-        const r = HEX * z * (0.3 + 0.9 * Math.sqrt(t));
+        const r = HEX * z * (calm ? 0.9 : 0.3 + 0.9 * Math.sqrt(t));
         const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
         gr.addColorStop(0, `rgba(255,255,230,${fade})`);
         gr.addColorStop(0.5, `rgba(255,190,90,${0.7 * fade})`);
@@ -380,14 +382,14 @@ export class Renderer {
         continue;
       }
       const R = HEX * z * (b.radius + 0.9) * 1.7;
-      // the flash
-      const flash = Math.max(0, 1 - t * 2.2);
+      // the flash fills the screen, and several strikes can land at once: spare players who ask for less motion
+      const flash = calm ? 0 : Math.max(0, 1 - t * 2.2);
       if (flash > 0) {
         ctx.fillStyle = `rgba(255,252,235,${0.55 * flash})`;
         ctx.fillRect(0, 0, this.width, this.height);
       }
       // the fireball
-      const fr = R * (0.25 + 0.75 * Math.sqrt(Math.min(1, t * 1.6)));
+      const fr = calm ? R : R * (0.25 + 0.75 * Math.sqrt(Math.min(1, t * 1.6)));
       const gr = ctx.createRadialGradient(x, y0, 0, x, y0, fr);
       gr.addColorStop(0, `rgba(255,255,240,${fade})`);
       gr.addColorStop(0.35, `rgba(255,210,110,${0.9 * fade})`);
@@ -399,7 +401,7 @@ export class Renderer {
       ctx.fill();
       // the shockwave
       ctx.beginPath();
-      ctx.arc(x, y0, R * (0.4 + 1.4 * t), 0, Math.PI * 2);
+      ctx.arc(x, y0, R * (calm ? 1 : 0.4 + 1.4 * t), 0, Math.PI * 2);
       ctx.strokeStyle = `rgba(255,240,210,${0.8 * fade})`;
       ctx.lineWidth = 3 + 6 * fade;
       ctx.stroke();
