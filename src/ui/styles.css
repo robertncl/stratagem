@@ -679,6 +679,7 @@ select, input[type='number'] { font: inherit; background: #0f1b23; color: var(--
 .slots { display: grid; gap: 6px; margin: 8px 0; }
 .slot { display: flex; gap: 8px; align-items: center; }
 .slot span { flex: 1; color: var(--muted); font-size: 13px; }
+.slot-failed { margin: 10px 0 0; font-size: 13.5px; }
 
 /* tech tree */
 .tech-tree { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); gap: 10px; overflow: auto; max-height: calc(90vh - 140px); padding-bottom: 4px; overscroll-behavior: contain; }

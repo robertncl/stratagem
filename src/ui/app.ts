@@ -38,6 +38,7 @@ import {
   confirmDialog,
   esc,
   peaceWouldBeAccepted,
+  SAVE_REFUSED,
   showDiplomacy,
   showEmpire,
   showGameOver,
@@ -109,6 +110,8 @@ export class App {
   private turnDone: (() => void) | null = null;
   /** the end-of-turn autosave, waiting for the browser to be idle */
   private autosave: (() => void) | null = null;
+  /** the last autosave failed, and the player has been told */
+  private autosaveFailed = false;
   /** the log entries the event log is showing */
   private logShown: LogEntry[] = [];
   private unsubscribe: (() => void) | null = null;
@@ -193,12 +196,15 @@ export class App {
         tutorial: () => this.onTutorial?.(),
         load: (key) => {
           const g = storage.load(key);
-          if (!g) return this.toast('That save could not be loaded.');
+          if (!g) return false;
           closeDialog('dlg-menu');
           this.start(g);
+          return true;
         },
         save: (key) => {
-          if (this.game && storage.save(this.game, key)) this.toast('Game saved.');
+          const saved = !!this.game && storage.save(this.game, key);
+          if (saved) this.toast('Game saved.');
+          return saved;
         },
         resume: () => this.refresh(),
         audio: () => this.renderSoundButton(),
@@ -1412,7 +1418,10 @@ export class App {
       this.autosave = null;
       if (idle) window.cancelIdleCallback(handle);
       else window.clearTimeout(handle);
-      storage.save(game, storage.AUTOSAVE);
+      const saved = storage.save(game, storage.AUTOSAVE);
+      // once, not every turn; and again if saving works for a while and then stops
+      if (!saved && !this.autosaveFailed) this.toast(`This turn was not autosaved. ${SAVE_REFUSED}`, 12000, true);
+      this.autosaveFailed = !saved;
     };
     this.autosave = run;
     handle = idle ? window.requestIdleCallback(run, { timeout: 1500 }) : window.setTimeout(run, 100);
