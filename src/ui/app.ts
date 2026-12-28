@@ -119,7 +119,7 @@ export class App {
   private researchPrompted = -1;
   private bound = false;
   private tutorial: Tutorial | null = null;
-  /** super weapon being aimed (unit id) */
+  /** super weapon being aimed (unit id): always the selected unit */
   private aiming: number | null = null;
   /** log entries made during the other realms' turns, for their sounds */
   private turnEvents: LogEntry[] = [];
@@ -151,8 +151,11 @@ export class App {
     this.unsubscribe = game.onLog((e) => this.onLogEntry(e));
     if (!this.bound) this.bindInput();
     this.bound = true;
-    this.selUnit = null;
-    this.selTile = -1;
+    // nothing of the last game may carry over: its unit ids and tiles mean something else here
+    this.deselect();
+    this.hover = -1;
+    this.hideTooltip();
+    this.researchPrompted = -1;
     this.closeCityPanel();
     const cap = game.capitalOf(game.humanId);
     this.renderer.camera.zoom = START_ZOOM;
@@ -559,6 +562,7 @@ export class App {
   }
 
   private selectUnit(u: Unit, center = false) {
+    if (this.aiming !== u.id) this.aiming = null;
     this.selUnit = u.id;
     this.selTile = u.tile;
     this.hoverPath = null;
