@@ -51,6 +51,7 @@ import { sfx } from './sfx/synth';
 import { music } from './music/player';
 import { styleForEra } from './music/score';
 import { cultureOf } from './music/cultures';
+import { Move, Steering } from './steering';
 import * as storage from './storage';
 import { Tutorial } from './tutorial';
 import { ico } from './hud/icons';
@@ -103,6 +104,8 @@ export class App {
   private reach: Map<number, number> | null = null;
   private attackable = new Set<number>();
   private frame = 0;
+  /** camera keys held down */
+  private steering = new Steering();
   private busy = false;
   /** a bot playing the human's realm, for testing (see autoplay) */
   private autopilot: Bot | null = null;
@@ -354,7 +357,13 @@ export class App {
       this.renderer.resize();
       this.requestRender();
     });
-    window.addEventListener('keydown', (e) => this.onKey(e));
+    window.addEventListener('keydown', (e) => {
+      // while ⌘ is down macOS doesn't say when another key is let go
+      if (e.metaKey) this.steering.stop();
+      this.onKey(e);
+    });
+    window.addEventListener('keyup', (e) => this.steering.release(e.code));
+    window.addEventListener('blur', () => this.steering.stop());
     // switching between mouse and finger rewords the hints ("right-click" or "tap")
     onInputModeChange(() => this.game && this.refresh());
     // every button clicks
@@ -442,30 +451,24 @@ export class App {
     switch (k) {
       case 'ArrowLeft':
       case 'a':
-        this.renderer.pan(pan, 0);
-        break;
+        return this.steer(e, pan, 0);
       case 'ArrowRight':
-        this.renderer.pan(-pan, 0);
-        break;
+        return this.steer(e, -pan, 0);
       case 'ArrowUp':
       case 'w':
-        this.renderer.pan(0, pan);
-        break;
+        return this.steer(e, 0, pan);
       case 'ArrowDown':
-        this.renderer.pan(0, -pan);
-        break;
+        return this.steer(e, 0, -pan);
       case 'd':
         if (e.ctrlKey || e.metaKey) return;
         this.openDiplomacy();
         break;
       case '+':
       case '=':
-        this.renderer.zoomAt(1.2, this.renderer.viewSize.w / 2, this.renderer.viewSize.h / 2);
-        break;
+        return this.steer(e, 0, 0, 1.2);
       case '-':
       case '_':
-        this.renderer.zoomAt(1 / 1.2, this.renderer.viewSize.w / 2, this.renderer.viewSize.h / 2);
-        break;
+        return this.steer(e, 0, 0, 1 / 1.2);
       case 'Enter':
         this.endTurn();
         break;
@@ -480,8 +483,8 @@ export class App {
         break;
       case 's':
         if (e.ctrlKey || e.metaKey) return;
-        if (u) this.unitAction('sleep');
-        else this.renderer.pan(0, -pan);
+        if (!u) return this.steer(e, 0, -pan);
+        this.unitAction('sleep');
         break;
       case 'b':
         if (u) this.unitAction('found');
@@ -528,6 +531,22 @@ export class App {
     }
     e.preventDefault();
     this.refresh();
+  }
+
+  /** A camera key went down: a tap moves the map by this much, and holding it goes on. */
+  private steer(e: KeyboardEvent, dx: number, dy: number, zoom = 1) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // the browser's: zoom the page, go back
+    e.preventDefault();
+    this.hideTooltip();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) this.moveView({ dx, dy, zoom });
+    else this.steering.press(e.code, { dx, dy, zoom }, performance.now());
+    this.requestRender();
+  }
+
+  private moveView({ dx, dy, zoom }: Move) {
+    this.renderer.pan(dx, dy);
+    const { w, h } = this.renderer.viewSize;
+    if (zoom !== 1) this.renderer.zoomAt(zoom, w / 2, h / 2);
   }
 
   // ------------------------------------------------------------ selection
@@ -974,8 +993,13 @@ export class App {
 
   requestRender() {
     if (this.frame) return;
-    this.frame = requestAnimationFrame(() => {
+    this.frame = requestAnimationFrame((now) => {
       this.frame = 0;
+      const move = this.steering.step(now);
+      if (move) {
+        this.moveView(move);
+        this.requestRender();
+      }
       this.renderer.draw({
         selectedUnit: this.selectedUnit(),
         selectedTile: this.selTile,
