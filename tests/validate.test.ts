@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runAI } from '../src/core/ai/ai';
 import { Game } from '../src/core/game';
 import { createGame } from '../src/core/setup';
-import { info, load } from '../src/ui/storage';
+import { info, load, save } from '../src/ui/storage';
 
 const XSS = '<img src=x onerror=alert(1)>';
 
@@ -60,13 +60,14 @@ describe('save slots', () => {
   });
 
   it('copes with a browser that blocks storage', () => {
-    vi.stubGlobal('localStorage', {
-      getItem: () => {
-        throw new Error('SecurityError');
-      },
-    });
+    const refuse = () => {
+      throw new Error('SecurityError');
+    };
+    vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(info('slot1')).toBeNull();
     expect(load('slot1')).toBeNull();
+    // the menu and the autosave tell the player
+    expect(save(createGame({ seed: 5, humanNation: 'france' }), 'slot1')).toBe(false);
   });
 });

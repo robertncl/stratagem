@@ -91,11 +91,16 @@ export function confirmDialog(title: string, text: string, yes = 'Confirm', dang
 
 // ----------------------------------------------------------------- menu
 
+/** Why a save can fail, and what that means for the player. */
+export const SAVE_REFUSED = 'The browser has no room left for this site, or is set not to let it store anything. Until that changes, closing the page loses everything since the last save.';
+
 export interface MenuHandlers {
   newGame(nation: string, difficulty: Difficulty, seed: number | undefined, reveal: boolean, era: StartEra): void;
   tutorial(): void;
-  load(key: string): void;
-  save(key: string): void;
+  /** false if the save is damaged */
+  load(key: string): boolean;
+  /** false if the browser would not store it */
+  save(key: string): boolean;
   resume(): void;
   /** the audio settings changed */
   audio(): void;
@@ -124,8 +129,9 @@ export function showMainMenu(h: MenuHandlers, inGame: boolean) {
     if (act === 'resume') {
       closeDialog('dlg-menu');
       h.resume();
-    } else if (act === 'continue') h.load(AUTOSAVE);
-    else if (act === 'new') showNewGame(h, inGame);
+    } else if (act === 'continue') {
+      if (!h.load(AUTOSAVE)) showSlots(h, 'load', inGame, true);
+    } else if (act === 'new') showNewGame(h, inGame);
     else if (act === 'tutorial') {
       if (inGame) void confirmDialog('Start the tutorial?', 'The current game will be left behind. Save it first if you want to come back to it.', 'Start tutorial', false).then((ok) => ok && startTutorial());
       else startTutorial();
@@ -170,7 +176,8 @@ function showOptions(h: MenuHandlers, inGame: boolean) {
   };
 }
 
-function showSlots(h: MenuHandlers, mode: 'load' | 'save', inGame: boolean) {
+/** `failed`: the last try did not work. A toast would be hidden behind the menu, so say so here. */
+function showSlots(h: MenuHandlers, mode: 'load' | 'save', inGame: boolean, failed = false) {
   const body = $('menu-body');
   const keys = mode === 'load' ? [AUTOSAVE, ...SLOTS] : SLOTS;
   body.innerHTML = `
@@ -186,16 +193,15 @@ function showSlots(h: MenuHandlers, mode: 'load' | 'save', inGame: boolean) {
         })
         .join('')}
     </div>
+    ${failed ? `<p class="slot-failed neg" role="alert">${mode === 'load' ? '<b>That save could not be loaded.</b> It is damaged, or from another version of the game.' : `<b>Not saved.</b> ${SAVE_REFUSED}`}</p>` : ''}
     <div class="row-end"><button data-act="back">Back</button></div>`;
   body.onclick = (e) => {
     const el = e.target as HTMLElement;
     const slot = el.closest<HTMLElement>('[data-slot]')?.dataset.slot;
     if (slot) {
-      if (mode === 'load') h.load(slot);
-      else {
-        h.save(slot);
-        showSlots(h, mode, inGame);
-      }
+      const done = mode === 'load' ? h.load(slot) : h.save(slot);
+      // loading closes the menu
+      if (mode === 'save' || !done) showSlots(h, mode, inGame, !done);
       return;
     }
     if (el.closest('[data-act="back"]')) showMainMenu(h, inGame);
