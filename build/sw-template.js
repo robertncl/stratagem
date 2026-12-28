@@ -25,12 +25,25 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// How long a page may wait for the network when there is a copy on the device.
+const PATIENCE_MS = 4000;
+
+// Pages: the network first, so a new version arrives when online. The kept copy when the
+// network is gone, when it is too slow to answer (a weak signal can hang for a minute on a
+// blank screen), and when the host answers with an error for a page the game has.
+async function page(req) {
+  const network = fetch(req).catch(() => undefined);
+  const answer = await Promise.race([network, new Promise((resolve) => setTimeout(resolve, PATIENCE_MS))]);
+  // a redirect has status 0 here, and is the browser's to follow
+  if (answer && answer.status < 400) return answer;
+  return (await kept(req, { ignoreSearch: true, ignoreVary: true })) ?? (await network) ?? kept('./');
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   if (req.mode === 'navigate') {
-    // pages: the network first, so a new version arrives when online; the kept copy offline
-    e.respondWith(fetch(req).catch(() => kept(req, { ignoreSearch: true, ignoreVary: true }).then((hit) => hit ?? kept('./'))));
+    e.respondWith(page(req));
     return;
   }
   // everything else is named by its content, so the kept copy is never stale. Ignore Vary:
