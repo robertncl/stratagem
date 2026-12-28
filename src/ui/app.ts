@@ -54,7 +54,7 @@ import { cultureOf } from './music/cultures';
 import * as storage from './storage';
 import { Tutorial } from './tutorial';
 import { ico } from './hud/icons';
-import { act, onInputModeChange, touchUI } from './input-mode';
+import { act, onInputModeChange, touchUI, usingTab } from './input-mode';
 
 /** "Horseman, Knight and Cavalry": the units that need a resource. */
 function unitsNeeding(g: Game, res: ResourceId): string {
@@ -438,6 +438,8 @@ export class App {
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     const u = this.selectedUnit();
     const k = e.key;
+    // on a button reached with Tab these press it, rather than end the turn or go to the next unit
+    if (tag === 'BUTTON' && usingTab() && (k === 'Enter' || k === ' ')) return;
     const pan = 80;
     switch (k) {
       case 'ArrowLeft':
