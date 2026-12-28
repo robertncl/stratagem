@@ -34,6 +34,11 @@ describe('save checks', () => {
     ['unit tile', (s) => (s.units[0].tile = 1e9)],
     ['building', (s) => s.cities[0].buildings.push('no such thing')],
     ['map size', (s) => s.map.tiles.pop()],
+    ['map size', (s) => ((s.map.width *= -1), (s.map.height *= -1))],
+    ['map size', (s) => ((s.map.width *= 2), (s.map.height /= 2), (s.map.width += 0.5), (s.map.height = s.map.tiles.length / s.map.width))],
+    // the page froze on this one while it loaded, and so on every "Continue"
+    ['city.borderRadius', (s) => (s.cities[0].borderRadius = 1e6)],
+    ['city.borderRadius', (s) => (s.cities[0].borderRadius = 0.5)],
     ['units', (s) => delete s.units],
   ];
   for (const [what, harm] of damage) {
@@ -56,6 +61,23 @@ describe('save slots', () => {
     for (const bad of [{ ...ok, turn: XSS }, { ...ok, year: null }, {}, 7]) {
       stored(JSON.stringify(bad));
       expect(info('slot1')).toBeNull();
+    }
+  });
+
+  it('refuses a game with no realm to play', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    stored(fresh);
+    expect(load('slot1')).not.toBeNull();
+    const s = JSON.parse(fresh);
+    for (const p of s.players) p.isHuman = false;
+    stored(JSON.stringify(s));
+    expect(load('slot1')).toBeNull();
+  });
+
+  it('can load a game whose seed was not a number', () => {
+    for (const seed of [Infinity, NaN]) {
+      stored(createGame({ seed, humanNation: 'france' }).serialize());
+      expect(load('slot1')).not.toBeNull();
     }
   });
 
