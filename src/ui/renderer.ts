@@ -146,6 +146,10 @@ const STRIPS: [depth: number, alpha: number][] = [
   [0.15, 0.45],
 ];
 
+/** How far the fog of war and the unexplored dark reach into the land beside them, and in how many steps they thin out. */
+const FADE = 12;
+const FADE_STEPS = 8;
+
 /** Closest zoom: a hex about 120 px across its flats. */
 export const MAX_ZOOM = 2.5;
 /** Zoom a new game opens at, centred on the capital: about 15 hexes across a laptop screen. */
@@ -1628,11 +1632,13 @@ export class Renderer {
     }
 
     if (human < 0) return;
-    // fog over explored-but-unseen land
+    // fog over explored-but-unseen land, thinning out over the land in sight
+    const fogged = (t: number) => g.isExplored(t) && !g.visible[t];
     ctx.beginPath();
-    for (const t of tiles) if (g.isExplored(t) && !g.visible[t]) this.hexPath(ctx, this.centers[t][0], this.centers[t][1]);
+    for (const t of tiles) if (fogged(t)) this.hexPath(ctx, this.centers[t][0], this.centers[t][1], HEX);
     ctx.fillStyle = 'rgba(8,10,18,0.45)';
     ctx.fill();
+    this.fadeOut(ctx, tiles.filter((t) => g.visible[t]), fogged, 'rgb(8,10,18)', 0.4);
 
     // unexplored land: opaque, with a soft edge into the known world
     const hidden = tiles.filter((t) => !g.isExplored(t));
@@ -1641,22 +1647,36 @@ export class Renderer {
     for (const t of hidden) this.hexPath(ctx, this.centers[t][0], this.centers[t][1], HEX + 1.2);
     ctx.fillStyle = '#0c0f15';
     ctx.fill();
-    const edge: [number, number][] = [];
-    for (const t of tiles) {
-      if (!g.isExplored(t)) continue;
+    this.fadeOut(ctx, tiles.filter((t) => g.isExplored(t)), (t) => !g.isExplored(t), '#0c0f15', 0.85);
+  }
+
+  /** Let the darkness over some tiles thin out over `lit`, the tiles beside them, rather than end at the edge of a hex. */
+  private fadeOut(ctx: CanvasRenderingContext2D, lit: number[], dark: (t: number) => boolean, color: string, alpha: number) {
+    const edge = new Path2D();
+    let any = false;
+    for (const t of lit) {
       for (let d = 0; d < 6; d++) {
-        const n = neighbor(map, t, d);
-        if (n >= 0 && !g.isExplored(n)) edge.push([t, d]);
+        const n = neighbor(this.game.map, t, d);
+        if (n < 0 || !dark(n)) continue;
+        edge.moveTo(...this.corner(t, d));
+        edge.lineTo(...this.corner(t, d + 1));
+        any = true;
       }
     }
-    ctx.fillStyle = '#0c0f15';
-    STRIPS.forEach(([depth, alpha], level) => {
-      ctx.beginPath();
-      for (const [t, d] of edge) this.stripPath(ctx, t, d, depth * 0.8, level);
-      ctx.globalAlpha = alpha * 1.4;
-      ctx.fill();
-    });
-    ctx.globalAlpha = 1;
+    if (!any) return;
+    ctx.save();
+    ctx.beginPath();
+    for (const t of lit) this.hexPath(ctx, this.centers[t][0], this.centers[t][1], HEX);
+    ctx.clip();
+    ctx.strokeStyle = color;
+    ctx.lineCap = 'round';
+    // each stroke is narrower than the last, and together they come to `alpha` at the edge
+    ctx.globalAlpha = 1 - (1 - alpha) ** (1 / FADE_STEPS);
+    for (let k = FADE_STEPS; k > 0; k--) {
+      ctx.lineWidth = (2 * FADE * k) / FADE_STEPS;
+      ctx.stroke(edge);
+    }
+    ctx.restore();
   }
 
   // =========================================================== live layer
