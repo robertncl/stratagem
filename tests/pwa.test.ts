@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -85,6 +85,72 @@ describe('installable app', () => {
     } finally {
       rmSync(dir, { recursive: true });
     }
+  });
+
+  describe('opening a page', () => {
+    // the worker with a network that behaves as each test says
+    function opener(fetch: () => Promise<unknown>) {
+      const dir = site({ 'index.html': 'page', 'guide.html': 'guide' });
+      try {
+        const kept: Record<string, string> = { '/': 'kept game', '/guide.html': 'kept guide' };
+        const cache = { match: async (req: any) => kept[typeof req === 'string' ? '/' : new URL(req.url).pathname] };
+        const on: Record<string, (e: any) => void> = {};
+        const self = { addEventListener: (type: string, fn: (e: any) => void) => (on[type] = fn) };
+        new Function('self', 'caches', 'location', 'fetch', serviceWorker(dir, listFiles(dir)))(self, { open: async () => cache }, { origin: 'https://x.test' }, fetch);
+        return (path: string) => {
+          let answer: Promise<unknown> = Promise.resolve();
+          on.fetch({ request: { method: 'GET', mode: 'navigate', url: `https://x.test${path}` }, respondWith: (p: Promise<unknown>) => (answer = p) });
+          return answer;
+        };
+      } finally {
+        rmSync(dir, { recursive: true });
+      }
+    }
+    afterEach(() => vi.useRealTimers());
+
+    it('takes the network\'s answer when it is good, or a redirect to follow', async () => {
+      for (const answer of [{ status: 200 }, { status: 0, type: 'opaqueredirect' }]) {
+        expect(await opener(async () => answer)('/')).toBe(answer);
+      }
+    });
+
+    it('opens the kept copy offline, and the game for a page it has not kept', async () => {
+      const open = opener(async () => {
+        throw new TypeError('Failed to fetch');
+      });
+      expect(await open('/guide.html')).toBe('kept guide');
+      expect(await open('/elsewhere')).toBe('kept game');
+    });
+
+    it('opens the kept copy when the host fails, but passes on the error for other pages', async () => {
+      for (const status of [404, 500, 503]) {
+        const error = { status };
+        const open = opener(async () => error);
+        expect(await open('/')).toBe('kept game');
+        expect(await open('/elsewhere')).toBe(error);
+      }
+    });
+
+    it('does not wait for ever on a network that never answers', async () => {
+      vi.useFakeTimers();
+      let opened: unknown;
+      void opener(() => new Promise(() => {}))('/').then((x) => (opened = x));
+      await vi.advanceTimersByTimeAsync(3900);
+      expect(opened).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(opened).toBe('kept game');
+    });
+
+    it('waits as long as it takes for a page it has not kept', async () => {
+      vi.useFakeTimers();
+      const page = { status: 200 };
+      let opened: unknown;
+      void opener(() => new Promise((resolve) => setTimeout(() => resolve(page), 9000)))('/elsewhere').then((x) => (opened = x));
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(opened).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(opened).toBe(page);
+    });
   });
 
   it('has the manifest and icons the page names', () => {
