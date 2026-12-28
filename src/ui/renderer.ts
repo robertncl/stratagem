@@ -331,6 +331,7 @@ export class Renderer {
     // keyed by player id, and another game's players have other colours
     this.minimapColors.clear();
     this.glides.clear();
+    this.blastEffects = [];
     this.shownHuman = -2;
     this.invalidate();
   }
