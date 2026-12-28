@@ -25,6 +25,11 @@ export function onContextRestored(fn: () => void) {
   restored = fn;
 }
 
+/** Get ready to bake: the first sprite would wait for the shaders, longer than all the others in view take to bake. */
+export async function warmUp() {
+  await theBaker().warmUp(unitModel('levy', '#888888', false));
+}
+
 /** Drop every sprite: they are baked again when next asked for. */
 export function forgetSprites() {
   cache.clear();

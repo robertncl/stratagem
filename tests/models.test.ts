@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { forgetSprites, onContextRestored, resourceSprite, unitSprite } from '../src/ui/render/three/models';
+import { forgetSprites, onContextRestored, resourceSprite, unitSprite, warmUp } from '../src/ui/render/three/models';
 
 // a stand-in for the WebGL renderer, whose context the tests take away
 const gl = vi.hoisted(() => ({ lost: false, losesInBake: false, bakes: 0, giveBack: () => {} }));
@@ -14,6 +14,7 @@ vi.mock('../src/ui/render/three/baker', () => ({
     get lost() {
       return gl.lost;
     }
+    async warmUp() {}
     bake(_model: unknown, ppu: number) {
       gl.bakes++;
       if (gl.losesInBake) gl.lost = true;
@@ -34,6 +35,11 @@ describe('model sprites when the browser takes the graphics context away', () =>
     expect(levy(2)).toMatchObject({ exact: true, sprite: { ppu: 2 } });
     expect(levy(2)).toMatchObject({ exact: true, sprite: { ppu: 2 } });
     expect(gl.bakes).toBe(1);
+  });
+
+  it('keeps nothing of the sprite it warms up with', async () => {
+    await warmUp();
+    expect(unitSprite('levy', '#888888', false, 1, false).sprite).toBeNull();
   });
 
   it('stands in with another size, bakes nothing and does not ask to be called again', () => {

@@ -6,6 +6,7 @@ import { DEFAULT_REALM, installDialogFallbacks } from './ui/dialogs';
 import { installIcons } from './ui/hud/icons';
 import { installInputMode } from './ui/input-mode';
 import { music } from './ui/music/player';
+import { prepareForGame } from './ui/prepare';
 import { sfx } from './ui/sfx/synth';
 import { TUTORIAL } from './ui/tutorial';
 
@@ -37,7 +38,10 @@ if (autoplay > 0) {
     for (const p of r.problems) console.error(p);
     Object.assign(window, { stratagemAutoplay: r });
   });
-} else app.menu();
+} else {
+  app.menu();
+  prepareForGame();
+}
 // a turn's autosave waits for an idle moment; don't lose it if the page goes away first
 window.addEventListener('pagehide', () => app.flushAutosave());
 document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && app.flushAutosave());
