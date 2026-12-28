@@ -104,6 +104,47 @@ export class Baker {
     return this.gl.getContext().isContextLost();
   }
 
+  /**
+   * Have the shaders compiled while the page goes on; otherwise the first bake waits
+   * for them. `model` stands for all that will be baked, and is not kept.
+   */
+  async warmUp(model: THREE.Object3D) {
+    this.camera.layers.enableAll();
+    this.place(model);
+    const compiled = this.gl.compileAsync(this.scene, this.camera);
+    this.holder.remove(model);
+    await compiled;
+    await this.finished();
+    // the rest is only done for a real picture, the shadow's shader for one
+    this.camera.layers.enableAll();
+    this.place(model);
+    this.gl.shadowMap.needsUpdate = true;
+    this.gl.render(this.scene, this.camera);
+    this.holder.remove(model);
+    await this.finished();
+  }
+
+  /** Wait until the graphics card has done all it was asked, without holding up the page. */
+  private async finished() {
+    const gl = this.gl.getContext() as WebGL2RenderingContext;
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!fence) return; // the context is lost
+    gl.flush();
+    while (!gl.isContextLost() && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) await new Promise((r) => setTimeout(r, 20));
+    gl.deleteSync(fence);
+  }
+
+  private place(model: THREE.Object3D) {
+    model.traverse((o) => {
+      o.layers.set(MODEL_LAYER);
+      if ((o as THREE.Mesh).isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+    this.holder.add(model);
+  }
+
   /** Render `model` at `ppu` pixels per model unit. The model is not kept. */
   bake(model: THREE.Object3D, ppu: number, frame: Frame, opts: { outline?: boolean; shadow?: boolean } = {}): Sprite {
     const outline = opts.outline ?? true;
@@ -122,14 +163,7 @@ export class Baker {
     cam.bottom = -(h - oy) / ppu;
     cam.updateProjectionMatrix();
 
-    model.traverse((o) => {
-      o.layers.set(MODEL_LAYER);
-      if ((o as THREE.Mesh).isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
-      }
-    });
-    this.holder.add(model);
+    this.place(model);
     this.gl.setSize(w, h, false);
 
     const out = document.createElement('canvas');

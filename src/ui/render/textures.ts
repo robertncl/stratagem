@@ -167,32 +167,31 @@ function generate(style: Style, seed: number): HTMLCanvasElement {
   return canvas;
 }
 
-let cache: Record<TerrainId, HTMLCanvasElement> | null = null;
-
+const TERRAINS = Object.keys(STYLES) as TerrainId[];
 /** Terrain texture canvases, generated once and kept. */
-export function terrainTextures(): Record<TerrainId, HTMLCanvasElement> {
-  if (!cache) {
-    const out = {} as Record<TerrainId, HTMLCanvasElement>;
-    let seed = 1;
-    for (const id of Object.keys(STYLES) as TerrainId[]) out[id] = generate(STYLES[id], seed++ * 7919);
-    cache = out;
-  }
-  return cache;
+const made = new Map<TerrainId, HTMLCanvasElement>();
+
+/** Make one of the textures still missing. False if there was none. */
+export function prepareTexture(): boolean {
+  const k = TERRAINS.findIndex((id) => !made.has(id));
+  if (k < 0) return false;
+  made.set(TERRAINS[k], generate(STYLES[TERRAINS[k]], (k + 1) * 7919));
+  return true;
 }
 
 /** Drop the textures, to be made again: the browser can lose what a canvas holds (see Renderer.redrawAll). */
 export function forgetTextures() {
-  cache = null;
+  made.clear();
 }
 
 /** Patterns for one drawing context, mapped so one texture spans `worldSize` world units. */
 export function terrainPatterns(ctx: CanvasRenderingContext2D, worldSize: number): Record<TerrainId, CanvasPattern> {
-  const tex = terrainTextures();
+  while (prepareTexture());
   const k = worldSize / SIZE;
   const m = new DOMMatrix([k, 0, 0, k, 0, 0]);
   const out = {} as Record<TerrainId, CanvasPattern>;
-  for (const id of Object.keys(tex) as TerrainId[]) {
-    const p = ctx.createPattern(tex[id], 'repeat')!;
+  for (const [id, texture] of made) {
+    const p = ctx.createPattern(texture, 'repeat')!;
     p.setTransform(m);
     out[id] = p;
   }
