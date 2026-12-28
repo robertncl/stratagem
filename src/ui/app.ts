@@ -54,6 +54,7 @@ import { styleForEra } from './music/score';
 import { cultureOf } from './music/cultures';
 import * as storage from './storage';
 import { Tutorial } from './tutorial';
+import { fill } from './hud/fill';
 import { ico } from './hud/icons';
 import { act, onInputModeChange, touchUI } from './input-mode';
 
@@ -1026,15 +1027,15 @@ export class App {
     const p = g.player(this.me);
     ($('tb-swatch') as HTMLElement).style.background = p.color;
     $('tb-nation').textContent = p.name;
-    $('tb-faith').innerHTML = p.religion ? `${faithIcon(p.religion, 16)} <span class="tb-faith-name">${RELIGIONS[p.religion].name}</span>` : '';
+    fill($('tb-faith'), p.religion ? `${faithIcon(p.religion, 16)} <span class="tb-faith-name">${RELIGIONS[p.religion].name}</span>` : '');
     $('tb-faith').title = p.religion ? `State religion: ${RELIGIONS[p.religion].name}` : '';
     const t = this.empireTotals();
     $('tb-sci').textContent = `+${t.sci}`;
-    $('tb-gold').innerHTML = `${p.gold} <span class="delta ${t.net >= 0 ? 'pos' : 'neg'}">(${t.net >= 0 ? '+' : ''}${t.net})</span>`;
+    fill($('tb-gold'), `${p.gold} <span class="delta ${t.net >= 0 ? 'pos' : 'neg'}">(${t.net >= 0 ? '+' : ''}${t.net})</span>`);
     $('tb-cult').textContent = `+${t.culture}`;
     const cities = g.citiesOf(this.me).length;
     $('tb-pop').textContent = `${cities} ${cities === 1 ? 'city' : 'cities'} · ${t.pop}`;
-    $('tb-turn').innerHTML = `Turn ${g.s.turn}<span class="tb-max">/${g.s.maxTurns}</span> · <b>${formatYear(g.year())}</b>`;
+    fill($('tb-turn'), `Turn ${g.s.turn}<span class="tb-max">/${g.s.maxTurns}</span> · <b>${formatYear(g.year())}</b>`);
     this.renderResearchMeter(t.sci);
   }
 
@@ -1056,17 +1057,17 @@ export class App {
       text = `<b>${esc(r.name)}</b><small>${turns === null ? 'No science' : `${turns} turn${turns === 1 ? '' : 's'}`} · ${done}/${cost}${goal}</small>`;
     } else if (needed) text = `<b>Choose research</b><small>+${sci} science per turn</small>`;
     else text = `<b>All knowledge attained</b><small>+${sci} science per turn</small>`;
-    meter.innerHTML = `<span class="rm-ring" style="--p:${pct.toFixed(1)}%">${ico('sci')}</span><span class="rm-text">${text}</span>`;
+    fill(meter, `<span class="rm-ring" style="--p:${pct.toFixed(1)}%">${ico('sci')}</span><span class="rm-text">${text}</span>`);
     meter.classList.toggle('needed', needed);
   }
 
   // ------------------------------------------------------- notifications
 
   private renderNotes() {
-    const el = $('notes');
-    el.innerHTML = this.notes
-      .map((e, i) => `<button class="note ${e.kind}" data-note="${i}" title="${esc(e.text)}${e.tile !== undefined ? act(' (click to go there, right-click to dismiss)', ' (tap to go there)') : act(' (click to dismiss)', ' (tap to dismiss)')}" aria-label="${esc(e.text)}">${NOTE_GLYPH[e.kind]}</button>`)
+    const notes = this.notes
+      .map((e, i) => `<button class="note ${e.kind}" data-note="${i}" data-key="${e.turn} ${esc(e.text)}" title="${esc(e.text)}${e.tile !== undefined ? act(' (click to go there, right-click to dismiss)', ' (tap to go there)') : act(' (click to dismiss)', ' (tap to dismiss)')}" aria-label="${esc(e.text)}">${NOTE_GLYPH[e.kind]}</button>`)
       .join('');
+    fill($('notes'), notes);
   }
 
   private dismissNote(note: LogEntry | undefined) {
@@ -1084,10 +1085,10 @@ export class App {
         const t = g.map.tiles[this.selTile];
         const y = tileYield(g, this.selTile);
         const notes = [t.res ? RESOURCES[t.res].name : '', t.river ? 'River' : '', t.owner >= 0 ? esc(g.player(t.owner).name) : 'Unclaimed'].filter(Boolean).join(' · ');
-        el.innerHTML = `<div class="up-card"><div class="up-body tile">
+        fill(el, `<div class="up-card"><div class="up-body tile">
           <div class="up-name">${TERRAIN[t.t].name}</div>
           <div class="up-stats"><span title="Food">${ico('food')} ${y.food}</span><span title="Production">${ico('prod')} ${y.prod}</span><span title="Gold">${ico('gold')} ${y.gold}</span></div>
-          <div class="up-desc">${notes}</div></div></div>`;
+          <div class="up-desc">${notes}</div></div></div>`);
         el.hidden = false;
       } else el.hidden = true;
       return;
@@ -1131,7 +1132,7 @@ export class App {
       : u.type === 'missionary'
         ? `${act('Right-click to move.', 'Tap a tile to see the path, then tap again to move.')} Stand next to or inside a city of another faith, then preach.`
         : `${act('Right-click to move or attack.', 'Tap a tile to see the path or the odds, then tap again to go. Hold a tile to inspect it, or to move onto your own units.')}${isRanged(def) ? ' Ranged units strike from two tiles away.' : ''}`;
-    el.innerHTML = `
+    fill(el, `
       <div class="up-actions">${actions.join('')}</div>
       <div class="up-card">
         <div class="up-portrait" style="--team:${p.color}">${portrait}</div>
@@ -1143,7 +1144,7 @@ export class App {
           ${stack.length > 1 ? `<div class="stack">${stack.map((x) => `<button data-unit="${x.id}" class="${x.id === u.id ? 'on' : ''}">${UNITS[x.type].abbr} ${x.hp < 100 ? x.hp : ''}${x.moves > 0 ? '' : ' ·'}</button>`).join('')}</div>` : ''}
           <div class="hint">${hint}</div>
         </div>
-      </div>`;
+      </div>`);
     el.hidden = false;
   }
 
@@ -1178,6 +1179,8 @@ export class App {
   // ---------------------------------------------------------- city panel
 
   private openCityPanel(id: number) {
+    // another city's panel starts at the top
+    if (id !== this.cityPanel) fill($('city-panel'), '');
     this.cityPanel = id;
     document.body.classList.add('city-open');
     this.renderCityPanel();
@@ -1214,7 +1217,7 @@ export class App {
     const owner = g.player(city.owner);
     if (city.owner !== this.me) {
       const defenders = g.visible[city.tile] ? g.unitsAt(city.tile).length : '?';
-      el.innerHTML = `
+      fill(el, `
         <div class="cp-head"><span class="cp-pop" title="Population">${city.pop}</span><h2>${esc(city.name)}<div class="sub"><span class="swatch" style="background:${owner.color}"></span> ${esc(owner.name)}</div></h2>
         <button class="close" data-act="close" aria-label="Close">✕</button></div>
         <div class="cp-body">
@@ -1222,7 +1225,7 @@ export class App {
           <p>Relation: ${g.atWar(this.me, city.owner) ? '<span class="status-war">At war</span>' : '<span class="status-peace">Peace</span>'}</p>
           ${this.faithBlock(city)}
           ${city.buildings.length ? `<h3>Known buildings</h3><div class="chips">${city.buildings.map((b) => `<span class="chip ${BUILDINGS[b].wonder ? 'wonder' : ''}">${BUILDINGS[b].name}</span>`).join('')}</div>` : ''}
-        </div>`;
+        </div>`);
       el.hidden = false;
       return;
     }
@@ -1256,7 +1259,7 @@ export class App {
     const wonders = items.filter((b) => b.kind === 'building' && BUILDINGS[b.id].wonder);
     const projects = items.filter((b) => b.kind === 'building' && BUILDINGS[b.id].project);
     const wealth = items.filter((b) => b.kind === 'wealth');
-    el.innerHTML = `
+    fill(el, `
       <div class="cp-head"><span class="cp-pop" title="Population">${city.pop}</span><h2>${city.isCapital ? '★ ' : ''}${esc(city.name)}<div class="sub">Size ${city.pop} · founded ${formatYear(g.year(city.founded))}${city.unrest ? ` · <span class="neg">unrest ${city.unrest} turns</span>` : ''}</div></h2>
       <button class="close" data-act="close" aria-label="Close">✕</button></div>
       <div class="cp-body">
@@ -1288,7 +1291,7 @@ export class App {
         ${projects.length || spaceStatus(g, this.me) ? `<h3>National projects</h3>${spaceStatus(g, this.me) ? `<div class="hint space">${spaceStatus(g, this.me)}</div>` : ''}<div class="build-list">${projects.map(itemRow).join('')}</div>` : ''}
         <h3>Other</h3><div class="build-list">${wealth.map(itemRow).join('')}</div>
         ${city.buildings.length ? `<h3>Built</h3><div class="chips">${city.buildings.map((b) => `<span class="chip ${BUILDINGS[b].wonder ? 'wonder' : ''}" title="${esc(buildingText(BUILDINGS[b]))}">${BUILDINGS[b].name}</span>`).join('')}</div>` : ''}
-      </div>`;
+      </div>`);
     el.hidden = false;
   }
 
