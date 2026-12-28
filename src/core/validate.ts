@@ -10,6 +10,7 @@ import { TECHS } from './data/techs';
 import { RESOURCES, TERRAIN } from './data/terrain';
 import { UNITS } from './data/units';
 import { START_ERAS } from './era';
+import { MAX_BORDER_RADIUS } from './rules/cities';
 import type { GameState, LogKind } from './types';
 
 const LOG_KINDS: Record<LogKind, true> = { info: true, combat: true, war: true, peace: true, city: true, tech: true, wonder: true, victory: true, religion: true, disaster: true };
@@ -63,7 +64,9 @@ export function checkState(raw: unknown): asserts raw is GameState {
   nums(map, ['width', 'height', 'hexKm'], 'map');
   const tiles = list(map.tiles, 'tiles');
   const n = tiles.length;
-  if (!n || (map.width as number) * (map.height as number) !== n) fail('map size');
+  // two negative or fractional sides can multiply to the right number as well
+  for (const side of [map.width, map.height]) index(side, 1, n + 1, 'map size');
+  if ((map.width as number) * (map.height as number) !== n) fail('map size');
   const players = list(s.players, 'players');
   const realms = players.length;
   for (const v of tiles) {
@@ -109,7 +112,9 @@ export function checkState(raw: unknown): asserts raw is GameState {
     index(c.owner, 0, realms, 'city owner');
     index(c.founder, 0, realms, 'city founder');
     index(c.tile, 0, n, 'city tile');
-    nums(c, ['id', 'pop', 'food', 'prod', 'culture', 'borderRadius', 'founded', 'unrest'], 'city');
+    nums(c, ['id', 'pop', 'food', 'prod', 'culture', 'founded', 'unrest'], 'city');
+    // the game walks over every tile this far away: a huge number would freeze the page as it loads
+    index(c.borderRadius, 0, MAX_BORDER_RADIUS + 1, 'city.borderRadius');
     ids(c.buildings, BUILDINGS, 'building');
     if (c.build !== null) {
       const b = obj(c.build, 'build');

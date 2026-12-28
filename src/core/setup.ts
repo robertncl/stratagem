@@ -49,7 +49,8 @@ function newPlayer(id: number, fields: Partial<Player> & Pick<Player, 'nation' |
 }
 
 export function createGame(opts: NewGameOptions): Game {
-  const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
+  // a link can ask for ?seed=Infinity, which a save can't hold
+  const seed = Number.isFinite(opts.seed) ? opts.seed! : Math.floor(Math.random() * 2 ** 31);
   const era = opts.era ?? 'medieval';
   const majors = majorsOf(era);
   const minors = minorsOf(era);

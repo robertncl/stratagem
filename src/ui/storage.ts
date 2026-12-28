@@ -38,7 +38,10 @@ export function load(key: string): Game | null {
   try {
     const json = localStorage.getItem(PREFIX + key);
     if (!json) return null;
-    return Game.deserialize(json);
+    const game = Game.deserialize(json);
+    // valid, and all-AI games are used for testing, but every screen shows the player's realm
+    if (game.humanId < 0) throw new Error('No realm to play in this save');
+    return game;
   } catch (e) {
     console.warn('Load failed', e);
     return null;
