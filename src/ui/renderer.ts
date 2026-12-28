@@ -24,7 +24,7 @@ import type { City, Unit } from '../core/types';
 import { drawResourceBadge, drawUnitEmblem, shieldPath } from './render/icons';
 import { drawFaithBadge } from './render/faith';
 import type { ReligionId } from '../core/data/religions';
-import { terrainPatterns } from './render/textures';
+import { forgetTextures, terrainPatterns } from './render/textures';
 
 type Models = typeof import('./render/three/models');
 
@@ -246,12 +246,14 @@ export class Renderer {
     private game: Game,
   ) {
     this.ctx = canvas.getContext('2d')!;
+    canvas.addEventListener('contextrestored', () => this.redrawAll());
     this.setGame(game);
     // three.js is big, so the models load after the game is up; until then
     // units are drawn as flat tokens
     import('./render/three/models')
       .then((m) => {
         this.models = m;
+        m.onContextRestored(() => this.redrawAll());
         this.terrainVersion++;
         this.onNeedsRedraw?.();
         this.onModelsReady?.();
@@ -261,6 +263,23 @@ export class Renderer {
 
   /** called once the 3D models have loaded, so portraits can be drawn */
   onModelsReady?: () => void;
+
+  /**
+   * Draw afresh everything that is kept between frames. The browser can take back
+   * the graphics memory of the whole page (from a phone's background tab, or when
+   * the graphics driver restarts), and every canvas then comes back blank.
+   */
+  private redrawAll() {
+    forgetTextures();
+    this.models?.forgetSprites();
+    for (const kind of ['terrain', 'politics'] as LayerKind[]) this.chunks[kind].clear();
+    this.chunkPixels = 0;
+    this.labels.clear();
+    this.vignette = null;
+    this.minimapBase = null;
+    this.onNeedsRedraw?.();
+    this.onModelsReady?.();
+  }
 
   /**
    * Game state may have changed: redraw borders, fog and exploration where
@@ -1122,6 +1141,7 @@ export class Renderer {
       this.models = null;
       return false;
     }
+    if (!sprite) return false;
     const k = RESOURCE_SCALE / sprite.ppu;
     ctx.drawImage(sprite.canvas, x - sprite.ox * k, y - sprite.oy * k, sprite.canvas.width * k, sprite.canvas.height * k);
     return true;

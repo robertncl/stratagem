@@ -44,9 +44,12 @@ export class Baker {
   private ground: THREE.Mesh;
   private sun: THREE.DirectionalLight;
 
-  constructor() {
+  /** `onRestored` runs when the browser gives back a graphics context it had taken away. */
+  constructor(onRestored: () => void) {
     const canvas = document.createElement('canvas');
     this.gl = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+    // added after three.js's own listener, so the renderer is ready to bake again by then
+    canvas.addEventListener('webglcontextrestored', onRestored);
     this.gl.setPixelRatio(1);
     this.gl.setClearColor(0x000000, 0);
     this.gl.shadowMap.enabled = true;
@@ -94,6 +97,11 @@ export class Baker {
     this.camera.lookAt(0, 0, 0);
     this.camera.near = 1;
     this.camera.far = 500;
+  }
+
+  /** The browser has taken the graphics context away, as it may from a tab in the background: bakes come out blank. */
+  get lost(): boolean {
+    return this.gl.getContext().isContextLost();
   }
 
   /** Render `model` at `ppu` pixels per model unit. The model is not kept. */

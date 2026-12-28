@@ -169,7 +169,7 @@ function generate(style: Style, seed: number): HTMLCanvasElement {
 
 let cache: Record<TerrainId, HTMLCanvasElement> | null = null;
 
-/** Terrain texture canvases, generated once per page. */
+/** Terrain texture canvases, generated once and kept. */
 export function terrainTextures(): Record<TerrainId, HTMLCanvasElement> {
   if (!cache) {
     const out = {} as Record<TerrainId, HTMLCanvasElement>;
@@ -178,6 +178,11 @@ export function terrainTextures(): Record<TerrainId, HTMLCanvasElement> {
     cache = out;
   }
   return cache;
+}
+
+/** Drop the textures, to be made again: the browser can lose what a canvas holds (see Renderer.redrawAll). */
+export function forgetTextures() {
+  cache = null;
 }
 
 /** Patterns for one drawing context, mapped so one texture spans `worldSize` world units. */
