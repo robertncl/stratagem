@@ -604,7 +604,10 @@ dialog h1 { font: 600 20px var(--display); letter-spacing: 0.1em; text-transform
   display: flex;
   align-items: center;
   justify-content: center;
-  position: relative;
+  /* stays when the screen scrolls, and the way out with it */
+  position: sticky;
+  top: -18px;
+  z-index: 2;
   margin: -18px -22px 12px;
   padding: 10px 22px;
   background: linear-gradient(180deg, #2f4c5f, #172833);
@@ -935,18 +938,17 @@ body.touch button kbd { display: none; }
     padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
   }
   dialog.wide .dlg-head {
-    position: sticky;
     top: calc(-12px - env(safe-area-inset-top));
-    z-index: 2;
+    min-height: calc(46px + env(safe-area-inset-top)); /* room for the close button */
     margin: calc(-12px - env(safe-area-inset-top)) calc(-12px - env(safe-area-inset-right)) 10px calc(-12px - env(safe-area-inset-left));
     padding: calc(6px + env(safe-area-inset-top)) 56px 6px;
     border-radius: 0;
   }
   .dlg-head h1 { font-size: 17px; }
-  .dlg-head .close { top: auto; bottom: 2px; transform: none; min-width: 44px; min-height: 40px; font-size: 18px; }
+  .dlg-head .close { top: auto; right: calc(6px + env(safe-area-inset-right)); bottom: 2px; transform: none; min-width: 44px; min-height: 40px; font-size: 18px; }
   .title { font-size: clamp(26px, 8.5vw, 46px) !important; letter-spacing: 0.14em; }
   .subtitle { font-size: 13px; margin-bottom: 12px; }
-  .tech-tree { max-height: calc(100dvh - 160px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .tech-tree { max-height: calc(100dvh - 172px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
   .scroll { max-height: none; }
   /* wide tables scroll sideways rather than squeeze */
   dialog.wide [id$='-body'] { overflow-x: auto; }
