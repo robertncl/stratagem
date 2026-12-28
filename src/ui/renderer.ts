@@ -164,8 +164,12 @@ const RESOURCE_MODEL_ZOOM = 0.75;
 /** Time per frame that may be spent baking model sprites. */
 const BAKE_BUDGET_MS = 12;
 
-/** Pixel budget for all cached chunks (both layers). */
-const CHUNK_PIXEL_BUDGET = 40e6;
+/** Pixel budget for all cached chunks (both layers): so many screenfuls, within limits. Each megapixel takes 4 MB. */
+const CHUNK_SCREENS = 20;
+const CHUNK_PIXELS_MIN = 16e6;
+const CHUNK_PIXELS_MAX = 40e6;
+/** Chunks are prepared this many screen pixels beyond the view, for panning. */
+const PREPARE_PX = 200;
 /** Time per frame that may be spent redrawing out-of-date chunks. */
 const FRAME_BUDGET_MS = 10;
 /**
@@ -540,13 +544,15 @@ export class Renderer {
 
     // cached layers, at a zoom bucket a little sharper than the screen needs
     const scale = 2 ** (Math.ceil(Math.log2(z * this.dpr) * 3 - 1e-6) / 3);
-    const level = scale * S >= 1.5 ? 4 : scale * S >= 0.6 ? 8 : 16;
+    // so many tiles to a chunk that none is over 0.6 megapixels
+    const level = scale * S >= 4.5 ? 2 : scale * S >= 1.5 ? 4 : scale * S >= 0.6 ? 8 : 16;
     const zooming = performance.now() - this.zoomedAt < ZOOM_SETTLE_MS;
     // while zooming, only chunks with nothing to stand in for them are drawn
     const deadline = zooming ? 0 : performance.now() + FRAME_BUDGET_MS;
     let pending = this.drawLayer('terrain', level, scale, deadline);
     pending = this.drawLayer('politics', level, scale, deadline) || pending;
-    this.evictChunks();
+    pending = pending || this.prepareAround(level, scale, deadline);
+    this.makeRoom(0, this.frameNo);
     this.drawVignette();
 
     const tiles = this.visibleTiles();
@@ -749,18 +755,33 @@ export class Renderer {
 
   // ======================================================== chunk caching
 
+  private layerVersion(kind: LayerKind): number {
+    return kind === 'politics' ? this.politicsVersion : this.terrainVersion;
+  }
+
+  /** The chunks that touch the view, or come within `margin` screen pixels of it. */
+  private chunkRange(level: number, margin: number) {
+    const cw = level * W;
+    const ch = level * ROW;
+    const [x0, y0] = this.screenToWorld(-margin, -margin);
+    const [x1, y1] = this.screenToWorld(this.width + margin, this.height + margin);
+    return {
+      cx0: Math.max(0, Math.floor(x0 / cw)),
+      cy0: Math.max(0, Math.floor(y0 / ch)),
+      cx1: Math.min(Math.ceil(this.worldWidth / cw) - 1, Math.floor(x1 / cw)),
+      cy1: Math.min(Math.ceil(this.worldHeight / ch) - 1, Math.floor(y1 / ch)),
+    };
+  }
+
   /** Blit one cached layer, rendering missing or stale chunks. Returns true if work remains. */
   private drawLayer(kind: LayerKind, level: number, scale: number, deadline: number): boolean {
     const cache = this.chunks[kind];
-    const version = kind === 'politics' ? this.politicsVersion : this.terrainVersion;
+    const version = this.layerVersion(kind);
     const cw = level * W;
     const ch = level * ROW;
     const [vx0, vy0] = this.screenToWorld(0, 0);
     const [vx1, vy1] = this.screenToWorld(this.width, this.height);
-    const cx0 = Math.max(0, Math.floor(vx0 / cw));
-    const cy0 = Math.max(0, Math.floor(vy0 / ch));
-    const cx1 = Math.min(Math.ceil(this.worldWidth / cw) - 1, Math.floor(vx1 / cw));
-    const cy1 = Math.min(Math.ceil(this.worldHeight / ch) - 1, Math.floor(vy1 / ch));
+    const { cx0, cy0, cx1, cy1 } = this.chunkRange(level, 0);
 
     const ready: Chunk[] = [];
     const todo: { cx: number; cy: number; key: string; old?: Chunk }[] = [];
@@ -768,6 +789,8 @@ export class Renderer {
       for (let cx = cx0; cx <= cx1; cx++) {
         const key = `${level}:${cx}:${cy}`;
         const c = cache.get(key);
+        // this frame shows it, even if it is out of date: making room must not drop it
+        if (c) c.usedFrame = this.frameNo;
         if (c && c.scale === scale && c.version === version) ready.push(c);
         else todo.push({ cx, cy, key, old: c });
       }
@@ -779,10 +802,11 @@ export class Renderer {
 
     // chunks from another zoom level can stand in for ones not rendered yet
     // (one level only, the one shown most recently, as levels overlap each other)
-    let backdrop = [...cache.values()].filter((c) => c.level !== level && c.x1 > vx0 && c.x0 < vx1 && c.y1 > vy0 && c.y0 < vy1);
+    let backdrop = todo.length ? [...cache.values()].filter((c) => c.level !== level && c.x1 > vx0 && c.x0 < vx1 && c.y1 > vy0 && c.y0 < vy1) : [];
     if (backdrop.length) {
       const recent = backdrop.reduce((a, b) => (b.usedFrame > a.usedFrame ? b : a)).level;
       backdrop = backdrop.filter((c) => c.level === recent);
+      for (const c of backdrop) c.usedFrame = this.frameNo;
     }
     let pending = false;
     const missing: { cx: number; cy: number }[] = [];
@@ -818,28 +842,33 @@ export class Renderer {
       cache.delete(c.key);
       cache.set(c.key, c);
     }
-    // with time to spare, prepare the ring just outside the view so panning
-    // doesn't have to render chunks on the spot
-    const maxX = Math.ceil(this.worldWidth / cw) - 1;
-    const maxY = Math.ceil(this.worldHeight / ch) - 1;
-    for (let cy = cy0 - 1; cy <= cy1 + 1 && !pending; cy++) {
-      for (let cx = cx0 - 1; cx <= cx1 + 1; cx++) {
-        if (cx < 0 || cy < 0 || cx > maxX || cy > maxY) continue;
-        if (cx >= cx0 && cx <= cx1 && cy >= cy0 && cy <= cy1) continue;
-        const key = `${level}:${cx}:${cy}`;
-        const c = cache.get(key);
-        if (c && c.scale === scale && c.version === version) {
-          c.usedFrame = this.frameNo;
-          continue;
+    return pending;
+  }
+
+  /**
+   * With time to spare once the view is drawn, prepare the chunks just outside it, so that
+   * panning doesn't have to render them on the spot. Returns true if work remains.
+   */
+  private prepareAround(level: number, scale: number, deadline: number): boolean {
+    const { cx0, cy0, cx1, cy1 } = this.chunkRange(level, PREPARE_PX);
+    const todo: { kind: LayerKind; key: string; cx: number; cy: number; old?: Chunk }[] = [];
+    for (const kind of ['terrain', 'politics'] as LayerKind[]) {
+      for (let cy = cy0; cy <= cy1; cy++) {
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const key = `${level}:${cx}:${cy}`;
+          const c = this.chunks[kind].get(key);
+          if (c) c.usedFrame = this.frameNo;
+          if (!c || c.scale !== scale || c.version !== this.layerVersion(kind)) todo.push({ kind, key, cx, cy, old: c });
         }
-        if (performance.now() >= deadline) {
-          pending = true;
-          break;
-        }
-        this.renderChunk(kind, key, level, cx, cy, scale, version, c);
       }
     }
-    return pending;
+    for (const t of todo) {
+      if (performance.now() >= deadline) return true;
+      // on a screen so big that this doesn't fit, panning renders on the spot instead
+      if (!t.old && !this.makeRoom(level * W * scale * level * ROW * scale, this.frameNo)) return false;
+      this.renderChunk(t.kind, t.key, level, t.cx, t.cy, scale, this.layerVersion(t.kind), t.old);
+    }
+    return false;
   }
 
   private blitChunk(c: Chunk) {
@@ -862,9 +891,13 @@ export class Renderer {
     const y1 = y0 + level * ROW;
     const pw = Math.ceil((x1 - x0) * scale);
     const ph = Math.ceil((y1 - y0) * scale);
-    let canvas = old?.canvas;
-    if (old) this.chunkPixels -= old.canvas.width * old.canvas.height;
-    if (!canvas) canvas = document.createElement('canvas');
+    if (old) {
+      this.chunkPixels -= old.canvas.width * old.canvas.height;
+      this.chunks[kind].delete(key);
+    }
+    // what the last frame showed is likely part of this one too, only not reached yet
+    this.makeRoom(pw * ph, this.frameNo - 1);
+    const canvas = old?.canvas ?? document.createElement('canvas');
     canvas.width = pw;
     canvas.height = ph;
     this.chunkPixels += pw * ph;
@@ -884,17 +917,23 @@ export class Renderer {
     return c;
   }
 
-  private evictChunks() {
+  /**
+   * Drop chunks, the ones not shown for longest first, until `pixels` more fit the budget.
+   * Those used since frame `since` stay, and false means there is no room without them.
+   */
+  private makeRoom(pixels: number, since: number): boolean {
+    const budget = Math.min(CHUNK_PIXELS_MAX, Math.max(CHUNK_PIXELS_MIN, CHUNK_SCREENS * this.canvas.width * this.canvas.height));
     for (const kind of ['politics', 'terrain'] as LayerKind[]) {
       const cache = this.chunks[kind];
       for (const [key, c] of cache) {
-        if (this.chunkPixels <= CHUNK_PIXEL_BUDGET) return;
-        if (c.usedFrame === this.frameNo) continue;
+        if (this.chunkPixels + pixels <= budget) return true;
+        if (c.usedFrame >= since) continue;
         this.chunkPixels -= c.canvas.width * c.canvas.height;
         c.canvas.width = c.canvas.height = 0;
         cache.delete(key);
       }
     }
+    return this.chunkPixels + pixels <= budget;
   }
 
   /** Darken the edges of the screen. The gradient is slow to fill, so it is painted once per canvas size and copied each frame. */
