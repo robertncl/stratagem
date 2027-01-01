@@ -393,6 +393,10 @@ export function showTech(g: Game, h: TechHandlers) {
     closeDialog('dlg-tech');
   };
   openDialog('dlg-tech');
+  // begin at what is being studied, or can be: by mid-game the first eras are all known, and fill the screen
+  const tree = body.querySelector('.tech-tree')!;
+  const now = (body.querySelector('.tech.current') ?? body.querySelector('.tech.avail'))?.closest('.era');
+  if (now) tree.scrollLeft += now.getBoundingClientRect().left - tree.getBoundingClientRect().left;
 }
 
 // ------------------------------------------------------------- diplomacy
