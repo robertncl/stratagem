@@ -76,6 +76,18 @@ interface BlastEffect {
 
 const BLAST_MS = 1800;
 
+/** The cost of a fight, rising from the unit that paid it. */
+interface Loss {
+  tile: number;
+  text: string;
+  mine: boolean;
+  start: number;
+}
+
+const LOSS_MS = 1600;
+/** Between two losses on the same tile. */
+const LOSS_GAP_MS = 500;
+
 /** A unit sliding along the tiles it has just crossed. */
 interface Glide {
   path: number[];
@@ -372,6 +384,7 @@ export class Renderer {
     // keyed by player id, and another game's players have other colours
     this.minimapColors.clear();
     this.glides.clear();
+    this.losses = [];
     this.blastEffects = [];
     this.shownHuman = -2;
     this.invalidate();
@@ -473,6 +486,45 @@ export class Renderer {
       ctx.stroke();
     }
     return this.blastEffects.length > 0;
+  }
+
+  private losses: Loss[] = [];
+
+  /** Show what a fight cost a unit, over its tile; the losses of one tile follow each other. */
+  showLoss(tile: number, text: string, mine: boolean) {
+    const before = this.losses.filter((l) => l.tile === tile).map((l) => l.start + LOSS_GAP_MS);
+    this.losses.push({ tile, text, mine, start: Math.max(performance.now(), ...before) });
+    this.onNeedsRedraw?.();
+  }
+
+  /** Draw the losses in screen space; true while any is still to be seen. */
+  private drawLosses(): boolean {
+    if (!this.losses.length) return false;
+    const ctx = this.ctx;
+    const now = performance.now();
+    this.losses = this.losses.filter((l) => now - l.start < LOSS_MS);
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const z = this.camera.zoom;
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.font = `700 ${Math.round(Math.max(15, Math.min(24, 19 * Math.sqrt(z))))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(10,8,6,0.85)';
+    for (const l of this.losses) {
+      const t = (now - l.start) / LOSS_MS;
+      if (t < 0) continue;
+      const [x, y] = this.tileScreenPos(l.tile);
+      const rise = calm ? 0 : 26 * t * (2 - t);
+      ctx.globalAlpha = Math.min(1, (1 - t) * 3);
+      ctx.fillStyle = l.mine ? '#ff9484' : '#ffe696';
+      ctx.strokeText(l.text, x, y - HEX * z * 0.55 - rise);
+      ctx.fillText(l.text, x, y - HEX * z * 0.55 - rise);
+    }
+    ctx.restore();
+    return this.losses.length > 0;
   }
 
   private glides = new Map<number, Glide>();
@@ -775,7 +827,8 @@ export class Renderer {
       this.drawCityLabel(city.name, city.pop, g.player(city.owner).color, x, y + HEX * 0.66 * z + 4, city.isCapital, city.owner === human, city.religion);
     }
 
-    const animating = this.drawBlasts() || this.glides.size > 0;
+    const losses = this.drawLosses();
+    const animating = this.drawBlasts() || losses || this.glides.size > 0;
     const unfinished = pending || this.spritesPending;
     if (animating || (unfinished && !zooming)) this.onNeedsRedraw?.();
     else if (unfinished) this.redrawWhenSettled();

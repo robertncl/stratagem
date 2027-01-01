@@ -83,6 +83,9 @@ const NOTE_GLYPH: Record<LogEntry['kind'], string> = {
 const HOLD_MS = 450;
 /** Two taps on one tile within this time are a double tap. */
 const DOUBLE_TAP_MS = 350;
+/** The pause before the next unit is chosen, and after a fight, to see what it cost. */
+const NEXT_UNIT_MS = 250;
+const NEXT_UNIT_AFTER_FIGHT_MS = 900;
 /** At most this many notifications are shown. */
 const MAX_NOTES = 8;
 
@@ -743,7 +746,7 @@ export class App {
       }
       if (!res.moved && !res.combat && u.tile !== tile && u.goto === null) this.toast('That tile cannot be reached.', 3200, true);
     }
-    this.afterAction();
+    this.afterAction(this.showBattles());
   }
 
   /** The clash of an attack, then a sting for the unit that fell. */
@@ -756,7 +759,24 @@ export class App {
     else if (res.defenderDied) sfx.play('kill', after);
   }
 
-  private afterAction() {
+  /** Show over the map what the player's latest fights cost each side. Returns whether there were any. */
+  private showBattles(): boolean {
+    const g = this.game;
+    const { battles } = g;
+    g.battles = [];
+    const loss = (tile: number, owner: number, damage: number, died: boolean) => {
+      // an enemy that strikes from out of sight stays there
+      if (damage <= 0 || (owner !== this.me && !g.visible[tile])) return;
+      this.renderer.showLoss(tile, died ? 'Destroyed' : `−${damage}`, owner === this.me);
+    };
+    for (const b of battles) {
+      loss(b.tile, b.defender, b.dmgToDefender, b.defenderDied);
+      loss(b.from, b.attacker, b.dmgToAttacker, b.attackerDied);
+    }
+    return battles.length > 0;
+  }
+
+  private afterAction(fought = false) {
     const u = this.selectedUnit();
     if (u) {
       this.selTile = u.tile;
@@ -765,8 +785,16 @@ export class App {
         window.setTimeout(() => {
           if (this.selUnit === u.id) this.nextUnit(true);
           this.refresh();
-        }, 250);
+        }, fought ? NEXT_UNIT_AFTER_FIGHT_MS : NEXT_UNIT_MS);
       }
+    } else if (fought) {
+      // the unit fell: stay a moment, unless the player has moved on
+      const at = this.selTile;
+      window.setTimeout(() => {
+        if (this.selUnit !== null || this.selTile !== at || this.cityPanel !== null || this.busy) return;
+        this.nextUnit(true);
+        this.refresh();
+      }, NEXT_UNIT_AFTER_FIGHT_MS);
     } else this.nextUnit(true);
     this.hoverPath = null;
     this.pending = -1;
@@ -1470,6 +1498,7 @@ export class App {
     const g = this.game;
     this.renderLog();
     const struck = this.showBlasts();
+    this.showBattles();
     const cues = turnCues(this.turnEvents, { me: this.me, isMinor: (p) => g.player(p).isMinor, gunpowder: g.player(this.me).techs.includes('gunpowder') });
     this.notes = this.turnEvents.filter((e) => this.relevant(e) && (e.kind !== 'info' || e.players.includes(this.me))).slice(-MAX_NOTES).reverse();
     this.turnEvents = [];

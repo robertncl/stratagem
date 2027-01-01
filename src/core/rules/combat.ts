@@ -96,6 +96,19 @@ export interface CombatResult {
   ranged: boolean;
 }
 
+/** A fight the player took part in, for the interface to show. */
+export interface Battle {
+  /** where the defender stood, and where the attacker struck from */
+  tile: number;
+  from: number;
+  attacker: number;
+  defender: number;
+  dmgToDefender: number;
+  dmgToAttacker: number;
+  defenderDied: boolean;
+  attackerDied: boolean;
+}
+
 export function resolveCombat(g: Game, att: Unit, def: Unit, ranged: boolean): CombatResult {
   const p = previewCombat(g, att, def, ranged);
   const dd = Math.max(1, Math.round(p.toDefender * g.rng.range(0.8, 1.2)));
