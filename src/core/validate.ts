@@ -38,6 +38,17 @@ function strs(o: Obj, keys: string[], what: string) {
   for (const k of keys) if (typeof o[k] !== 'string') fail(`${what}.${k}`);
 }
 
+/** Names are drawn on the map, whole: far longer ones than the game gives would take a picture of gigabytes. */
+const MAX_NAME = 100;
+
+function names(o: Obj, keys: string[], what: string) {
+  strs(o, keys, what);
+  for (const k of keys) if ((o[k] as string).length > MAX_NAME) fail(`${what}.${k}`);
+}
+
+/** Far more than a town can feed; its size is used to draw it. */
+const MAX_POP = 1000;
+
 /** A whole number from `lo` up to, but not including, `hi`. */
 function index(v: unknown, lo: number, hi: number, what: string) {
   if (!Number.isInteger(v) || (v as number) < lo || (v as number) >= hi) fail(what);
@@ -78,12 +89,17 @@ export function checkState(raw: unknown): asserts raw is GameState {
     if (t.fallout !== undefined) nums(t, ['fallout'], 'tile');
     if (t.hazard !== undefined) nums(obj(t.hazard, 'hazard'), ['turns'], 'hazard');
   }
-  for (const v of list(map.rivers, 'rivers')) for (const t of list(obj(v, 'river').path, 'river')) index(t, 0, n, 'river');
+  for (const v of list(map.rivers, 'rivers')) {
+    const path = list(obj(v, 'river').path, 'river');
+    // drawn from its first tile to its last
+    if (path.length < 2) fail('river');
+    for (const t of path) index(t, 0, n, 'river');
+  }
 
   players.forEach((v, i) => {
     const p = obj(v, 'player');
     if (p.id !== i) fail('player id');
-    strs(p, ['nation', 'name', 'adjective', 'ruler'], 'player');
+    names(p, ['nation', 'name', 'adjective', 'ruler'], 'player');
     if (typeof p.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(p.color)) fail('player colour');
     nums(p, ['gold', 'researchProgress', 'originalCapital', 'aggression'], 'player');
     ids(p.techs, TECHS, 'tech');
@@ -108,11 +124,12 @@ export function checkState(raw: unknown): asserts raw is GameState {
 
   for (const v of list(s.cities, 'cities')) {
     const c = obj(v, 'city');
-    strs(c, ['name'], 'city');
+    names(c, ['name'], 'city');
     index(c.owner, 0, realms, 'city owner');
     index(c.founder, 0, realms, 'city founder');
     index(c.tile, 0, n, 'city tile');
-    nums(c, ['id', 'pop', 'food', 'prod', 'culture', 'founded', 'unrest'], 'city');
+    nums(c, ['id', 'food', 'prod', 'culture', 'founded', 'unrest'], 'city');
+    index(c.pop, 1, MAX_POP + 1, 'city.pop');
     // the game walks over every tile this far away: a huge number would freeze the page as it loads
     index(c.borderRadius, 0, MAX_BORDER_RADIUS + 1, 'city.borderRadius');
     ids(c.buildings, BUILDINGS, 'building');

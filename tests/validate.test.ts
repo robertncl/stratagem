@@ -39,6 +39,13 @@ describe('save checks', () => {
     // the page froze on this one while it loaded, and so on every "Continue"
     ['city.borderRadius', (s) => (s.cities[0].borderRadius = 1e6)],
     ['city.borderRadius', (s) => (s.cities[0].borderRadius = 0.5)],
+    // the map could not be drawn with these, so the game opened on a black screen
+    ['city.pop', (s) => (s.cities[0].pop = -1e9)],
+    ['city.pop', (s) => (s.cities[0].pop = 2.5)],
+    ['river', (s) => (s.map.rivers[0].path.length = 1)],
+    // and with this the town's name plate was over a million pixels wide
+    ['city.name', (s) => (s.cities[0].name = 'x'.repeat(2e5))],
+    ['player.name', (s) => (s.players[0].name = 'x'.repeat(2e5))],
     ['units', (s) => delete s.units],
   ];
   for (const [what, harm] of damage) {
