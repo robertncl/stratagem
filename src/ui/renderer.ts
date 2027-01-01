@@ -25,6 +25,7 @@ import { drawResourceBadge, drawUnitEmblem, shieldPath } from './render/icons';
 import { drawFaithBadge } from './render/faith';
 import { medallion } from './render/medallion';
 import type { ReligionId } from '../core/data/religions';
+import { band, riverShape } from './render/rivers';
 import { forgetTextures, terrainPatterns } from './render/textures';
 
 type Models = typeof import('./render/three/models');
@@ -146,6 +147,8 @@ const STRIPS: [depth: number, alpha: number][] = [
   [0.3, 0.26],
   [0.15, 0.45],
 ];
+
+const RIVER = '#4d8fc4';
 
 /** How far the fog of war and the unexplored dark reach into the land beside them, and in how many steps they thin out. */
 const FADE = 12;
@@ -1258,8 +1261,7 @@ export class Renderer {
     const seed = this.game.s.seed;
     for (const r of map.rivers) {
       if (!r.path.some((t) => inChunk.has(t))) continue;
-      const pts: [number, number][] = r.path.map((t) => [...this.art[t]] as [number, number]);
-      // run the mouth on into the sea
+      // the sea tile it runs on into: the one most nearly straight ahead
       const last = r.path[r.path.length - 1];
       const prev = r.path[r.path.length - 2];
       let best = -1;
@@ -1273,43 +1275,36 @@ export class Renderer {
           best = n;
         }
       }
-      if (best >= 0) pts.push([(this.art[last][0] + this.art[best][0]) / 2, (this.art[last][1] + this.art[best][1]) / 2]);
-      // meandering midpoints
-      const mids: [number, number][] = [];
-      for (let i = 0; i < pts.length - 1; i++) {
-        const [ax, ay] = pts[i];
-        const [bx, by] = pts[i + 1];
-        const len = Math.hypot(bx - ax, by - ay) || 1;
-        const j = (hash2(r.path[Math.min(i, r.path.length - 1)], 40 + i, seed) - 0.5) * ART * 0.5;
-        mids.push([(ax + bx) / 2 + (-(by - ay) / len) * j, (ay + by) / 2 + ((bx - ax) / len) * j]);
-      }
-      const n = mids.length;
-      const width = (i: number) => (1.2 + 3.4 * (i / Math.max(1, n - 1))) * Math.min(1, 0.55 + n / 20);
-      const segment = (i: number) => {
+      const { line, width, mouth } = riverShape(
+        r.path.map((t) => this.art[t]),
+        best >= 0 ? this.art[best] : null,
+        (i) => hash2(r.path[Math.min(i, r.path.length - 1)], 40 + i, seed) - 0.5,
+        ART,
+      );
+      const end = line.length - 1;
+      // the banks and the glint give out before the sea, where the water fans out and fades into it
+      const ashore = (k: number) => (best >= 0 ? Math.min(1, (end - k) / 8) : 1);
+      ctx.beginPath();
+      band(ctx, line, (k) => width[k] + 2.4 * ashore(k) * Math.min(1, 0.3 + k / 10));
+      ctx.fillStyle = 'rgba(34,62,70,0.75)';
+      ctx.fill();
+      ctx.beginPath();
+      band(ctx, line, (k) => width[k]);
+      ctx.fillStyle = RIVER;
+      ctx.fill();
+      if (mouth.length) {
+        const fade = ctx.createLinearGradient(...mouth[0], ...mouth[mouth.length - 1]);
+        fade.addColorStop(0, RIVER);
+        fade.addColorStop(1, `${RIVER}00`);
         ctx.beginPath();
-        if (i === 0) {
-          ctx.moveTo(pts[0][0], pts[0][1]);
-          ctx.lineTo(mids[0][0], mids[0][1]);
-        } else {
-          ctx.moveTo(mids[i - 1][0], mids[i - 1][1]);
-          ctx.quadraticCurveTo(pts[i][0], pts[i][1], mids[i][0], mids[i][1]);
-        }
-        if (i === n - 1) ctx.lineTo(pts[n][0], pts[n][1]);
-      };
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      for (const [color, extra, mul] of [
-        ['rgba(34,62,70,0.75)', 2.4, 1],
-        ['#4d8fc4', 0, 1],
-        ['rgba(160,205,240,0.55)', 0, 0.35],
-      ] as [string, number, number][]) {
-        ctx.strokeStyle = color;
-        for (let i = 0; i < n; i++) {
-          segment(i);
-          ctx.lineWidth = width(i) * mul + extra;
-          ctx.stroke();
-        }
+        band(ctx, mouth, (k) => width[end] * (1 + k * 0.55), false);
+        ctx.fillStyle = fade;
+        ctx.fill();
       }
+      ctx.beginPath();
+      band(ctx, line, (k) => width[k] * 0.35 * ashore(k));
+      ctx.fillStyle = 'rgba(160,205,240,0.55)';
+      ctx.fill();
     }
   }
 
