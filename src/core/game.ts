@@ -24,7 +24,7 @@ import {
   growthThreshold,
   MAX_BORDER_RADIUS,
 } from './rules/cities';
-import { bestDefender, CombatResult, resolveCombat } from './rules/combat';
+import { Battle, bestDefender, CombatResult, resolveCombat } from './rules/combat';
 import { DISSENT_UNREST } from './data/religions';
 import { completeProject, onCapitalLost, spaceArrival } from './rules/space';
 import { Blast, decayFallout, launch } from './rules/nuclear';
@@ -61,6 +61,8 @@ export class Game {
   visible: Uint8Array;
   /** nuclear strikes since the UI last looked (not serialised) */
   blasts: Blast[] = [];
+  /** the player's fights since the interface last looked, or the turn ended (it empties the list; not serialised) */
+  battles: Battle[] = [];
   /** natural disasters since the interface last looked (it empties the list) */
   disasters: DisasterEvent[] = [];
 
@@ -350,6 +352,10 @@ export class Game {
     if (!def) return null;
     const ranged = isRanged(UNITS[u.type]);
     const res = resolveCombat(this, u, def, ranged);
+    if (this.player(u.owner).isHuman || this.player(def.owner).isHuman) {
+      const { dmgToDefender, dmgToAttacker, defenderDied, attackerDied } = res;
+      this.battles.push({ tile, from: u.tile, attacker: u.owner, defender: def.owner, dmgToDefender, dmgToAttacker, defenderDied, attackerDied });
+    }
     u.moves = 0;
     u.acted = true;
     u.fortified = false;
@@ -658,6 +664,7 @@ export class Game {
   /** Ends the human turn: AIs move, then every player's economy ticks. */
   endTurn() {
     if (this.s.winner) return;
+    this.battles = [];
     for (const p of this.s.players) {
       if (!p.alive || p.isHuman) continue;
       this.ai?.(this, p.id);
