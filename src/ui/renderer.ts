@@ -23,6 +23,7 @@ import type { PathStep } from '../core/rules/movement';
 import type { City, Unit } from '../core/types';
 import { drawResourceBadge, drawUnitEmblem, shieldPath } from './render/icons';
 import { drawFaithBadge } from './render/faith';
+import { medallion } from './render/medallion';
 import type { ReligionId } from '../core/data/religions';
 import { forgetTextures, terrainPatterns } from './render/textures';
 
@@ -165,6 +166,8 @@ const CITY_SCALE = 1.3;
 const RESOURCE_SCALE = 1.6;
 /** Resources are drawn as 3D models from this many screen pixels per art unit; flat badges below. */
 const RESOURCE_MODEL_ZOOM = 0.75;
+/** Resolution of the unit panel's portraits: sharp on a phone as well. */
+const PORTRAIT_PPU = 6;
 /** Time per frame that may be spent baking model sprites. */
 const BAKE_BUDGET_MS = 12;
 
@@ -2290,9 +2293,9 @@ export class Renderer {
     if (hit) return hit;
     if (!this.models) return null;
     try {
-      const sprite = this.models.unitSprite(type, color, false, 3, true).sprite;
-      if (!sprite) return null;
-      const url = sprite.canvas.toDataURL();
+      const sprite = this.models.unitSprite(type, color, false, PORTRAIT_PPU, true).sprite;
+      const url = sprite && medallion(sprite.canvas)?.toDataURL();
+      if (!url) return null;
       this.portraits.set(key, url);
       return url;
     } catch (e) {
