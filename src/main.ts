@@ -2,6 +2,7 @@ import './ui/styles.css';
 import { majorsOf } from './core/data/nations';
 import { createGame } from './core/setup';
 import { App } from './ui/app';
+import { installAudioRest } from './ui/audio-rest';
 import { DEFAULT_REALM, installDialogFallbacks } from './ui/dialogs';
 import { installIcons } from './ui/hud/icons';
 import { installInputMode } from './ui/input-mode';
@@ -15,6 +16,7 @@ installInputMode();
 // audio may only start after a gesture: the first click or key unlocks the effects and the music
 for (const ev of ['pointerdown', 'keydown'] as const) window.addEventListener(ev, () => sfx.unlock(), { capture: true });
 installDialogFallbacks();
+installAudioRest();
 
 const app = new App();
 app.onNewGame = (nation, difficulty, seed, revealMap, era) => {
