@@ -499,6 +499,12 @@ export class Sfx {
   private master: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private last = new Map<SfxId, number>();
+  /** nothing should be heard now (see rest) */
+  private resting = false;
+  /** a gesture came while resting: audio may start as soon as that ends */
+  private asked = false;
+  /** the context was told to run, and will in a moment */
+  private waking = false;
   enabled = true;
   volume = 0.7;
 
@@ -521,14 +527,33 @@ export class Sfx {
 
   /** Browsers only allow audio after a user gesture: call this from one. */
   unlock() {
+    this.asked = true;
+    if (this.resting) return;
     const ctx = this.context();
-    if (ctx?.state === 'suspended') void ctx.resume();
+    // an iPhone calls it 'interrupted' after a call or another app, not 'suspended'
+    if (!ctx || ctx.state === 'running') return;
+    this.waking = true;
+    void ctx.resume().catch(() => {}).finally(() => (this.waking = false));
+  }
+
+  /**
+   * Stop the audio clock, and everything scheduled on it, or let it go on from there.
+   * Audio that runs costs processor time and battery even while nothing is heard.
+   */
+  rest(on: boolean) {
+    if (on === this.resting) return;
+    this.resting = on;
+    if (on) void this.ctx?.suspend().catch(() => {});
+    else if (this.asked) this.unlock();
   }
 
   setEnabled(on: boolean) {
     this.enabled = on;
     this.persist();
-    if (on) this.unlock();
+    if (on) {
+      this.rest(false);
+      this.unlock();
+    }
   }
 
   setVolume(v: number) {
@@ -541,7 +566,7 @@ export class Sfx {
   play(id: SfxId, delay = 0) {
     if (!this.enabled) return;
     const ctx = this.context();
-    if (!ctx || !this.master || !this.noiseBuf || ctx.state !== 'running') return;
+    if (!ctx || !this.master || !this.noiseBuf || (ctx.state !== 'running' && !this.waking)) return;
     const at = ctx.currentTime + delay + 0.01;
     if (at - (this.last.get(id) ?? -1) < MIN_GAP) return;
     this.last.set(id, at);

@@ -52,6 +52,7 @@ import { sfx } from './sfx/synth';
 import { music } from './music/player';
 import { styleForEra } from './music/score';
 import { cultureOf } from './music/cultures';
+import { updateAudioRest } from './audio-rest';
 import { Move, Steering } from './steering';
 import * as storage from './storage';
 import { Tutorial } from './tutorial';
@@ -214,7 +215,7 @@ export class App {
           return saved;
         },
         resume: () => this.refresh(),
-        audio: () => this.renderSoundButton(),
+        audio: () => this.audioChanged(),
       },
       !!this.game && !this.game.s.winner,
     );
@@ -1731,15 +1732,20 @@ export class App {
   private toggleSound() {
     sfx.setEnabled(!sfx.enabled);
     if (sfx.enabled) sfx.play('select');
-    this.renderSoundButton();
+    this.audioChanged();
     this.toast(sfx.enabled ? 'Sound on.' : 'Sound off.', 1500);
   }
 
   /** Turn the soundtrack on or off. */
   private toggleMusic() {
     music.setEnabled(!music.enabled);
-    this.renderSoundButton();
+    this.audioChanged();
     this.toast(music.enabled ? 'Music on.' : 'Music off.', 1500);
+  }
+
+  private audioChanged() {
+    updateAudioRest();
+    this.renderSoundButton();
   }
 
   renderSoundButton() {
