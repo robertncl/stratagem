@@ -140,11 +140,19 @@ const BLEND_RANK: Partial<Record<TerrainId, number>> = {
   mountains: 7,
 };
 
-const STRIPS: [depth: number, alpha: number][] = [
-  [0.46, 0.14],
-  [0.3, 0.26],
-  [0.15, 0.45],
-];
+/**
+ * A terrain thins out over its neighbour in so many strokes along the edge, each narrower than the
+ * last. Together they hide all but a trace of the neighbour at the edge, and fall off smoothly to
+ * nothing at `EDGE_REACH`.
+ */
+const EDGE_REACH = HEX * 0.5;
+const EDGE_COVER = 0.94;
+const EDGE_STEPS = 6;
+const EDGE_STROKES: [reach: number, alpha: number][] = Array.from({ length: EDGE_STEPS }, (_, k) => {
+  const cover = (i: number) => EDGE_COVER * (i / EDGE_STEPS) ** 2 * (3 - 2 * (i / EDGE_STEPS));
+  // what this stroke must add to the wider ones, to come to cover(k + 1)
+  return [EDGE_REACH * (1 - k / EDGE_STEPS), 1 - (1 - cover(k + 1)) / (1 - cover(k))];
+});
 
 /** How far the fog of war and the unexplored dark reach into the land beside them, and in how many steps they thin out. */
 const FADE = 12;
@@ -1022,23 +1030,6 @@ export class Renderer {
     ctx.closePath();
   }
 
-  /** A strip inside tile t along edge d, `depth` of the way to the centre, with a wavy inner edge. */
-  private stripPath(ctx: CanvasRenderingContext2D, t: number, d: number, depth: number, level: number) {
-    const [cx, cy] = this.centers[t];
-    const [ax, ay] = this.corner(t, d);
-    const [bx, by] = this.corner(t, d + 1);
-    const ix = (x: number) => x + (cx - x) * depth;
-    const iy = (y: number) => y + (cy - y) * depth;
-    const jit = (hash2(t * 6 + d, 10 + level, this.game.s.seed) - 0.5) * 0.5 * depth;
-    const qx = (ix(ax) + ix(bx)) / 2 + (cx - (ax + bx) / 2) * jit;
-    const qy = (iy(ay) + iy(by)) / 2 + (cy - (ay + by) / 2) * jit;
-    ctx.moveTo(ax, ay);
-    ctx.lineTo(bx, by);
-    ctx.lineTo(ix(bx), iy(by));
-    ctx.quadraticCurveTo(qx, qy, ix(ax), iy(ay));
-    ctx.closePath();
-  }
-
   private drawTerrain(ctx: CanvasRenderingContext2D, tiles: number[], zoomEq: number) {
     const map = this.game.map;
     const pat = terrainPatterns(ctx, TEXTURE_WORLD);
@@ -1070,7 +1061,7 @@ export class Renderer {
     }
     this.drawMacroShade(ctx, water, false, 0.07);
     // shallow coastal water bleeds softly into the deep ocean
-    this.drawBlendStrips(ctx, water, pat, (a, b) => a === 'ocean' && (b === 'coast' || b === 'lake'));
+    this.drawSoftEdges(ctx, water, pat, (a, b) => a === 'ocean' && (b === 'coast' || b === 'lake'));
 
     // 2. surf along the shore (the land drawn next covers the inland half)
     const coastEdges: [number, number][] = [];
@@ -1108,8 +1099,9 @@ export class Renderer {
       ctx.fillStyle = pat[id];
       ctx.fill();
     }
+    this.drawSoftEdges(ctx, land, pat, (a, b) => (BLEND_RANK[b] ?? 0) > (BLEND_RANK[a] ?? 0));
+    // over the edges too, so that they are as light as the tile they lie on
     this.drawMacroShade(ctx, land, true, 0.1);
-    this.drawBlendStrips(ctx, land, pat, (a, b) => (BLEND_RANK[b] ?? 0) > (BLEND_RANK[a] ?? 0));
 
     // 4. beaches and rocky shores, kept on the land side of the coastline
     if (coastEdges.length) {
@@ -1217,15 +1209,16 @@ export class Renderer {
     }
   }
 
-  /** Feathered strips of a neighbour's texture along edges where `bleeds(mine, theirs)`. */
-  private drawBlendStrips(
+  /** Let a terrain's texture thin out over the tiles beside it, where `bleeds(mine, theirs)`. */
+  private drawSoftEdges(
     ctx: CanvasRenderingContext2D,
     tiles: number[],
     pat: Record<TerrainId, CanvasPattern>,
     bleeds: (mine: TerrainId, theirs: TerrainId) => boolean,
   ) {
     const map = this.game.map;
-    const edges = new Map<TerrainId, [number, number][]>();
+    // the edges where each terrain runs out, and the tiles it runs out over
+    const edges = new Map<TerrainId, { path: Path2D; over: Set<number> }>();
     for (const t of tiles) {
       const mine = map.tiles[t].t;
       for (let d = 0; d < 6; d++) {
@@ -1233,20 +1226,33 @@ export class Renderer {
         if (n < 0 || this.isWater[n] !== this.isWater[t]) continue;
         const theirs = map.tiles[n].t;
         if (theirs === mine || !bleeds(mine, theirs)) continue;
-        let a = edges.get(theirs);
-        if (!a) edges.set(theirs, (a = []));
-        a.push([t, d]);
+        let e = edges.get(theirs);
+        if (!e) edges.set(theirs, (e = { path: new Path2D(), over: new Set() }));
+        e.path.moveTo(...this.corner(t, d));
+        e.path.lineTo(...this.corner(t, d + 1));
+        e.over.add(t);
       }
     }
-    for (const [id, list] of edges) {
-      ctx.fillStyle = pat[id];
-      STRIPS.forEach(([depth, alpha], level) => {
-        ctx.beginPath();
-        for (const [t, d] of list) this.stripPath(ctx, t, d, depth, level);
+    // in the same order in every chunk, or they would not match where three terrains meet
+    const order = [...edges.keys()].sort((a, b) => (BLEND_RANK[a] ?? 0) - (BLEND_RANK[b] ?? 0) || (a < b ? -1 : 1));
+    for (const id of order) {
+      const { path, over } = edges.get(id)!;
+      ctx.save();
+      ctx.beginPath();
+      for (const t of over) {
+        if (this.isWater[t]) this.hexPath(ctx, this.centers[t][0], this.centers[t][1]);
+        else this.landPath(ctx, t);
+      }
+      ctx.clip();
+      ctx.strokeStyle = pat[id];
+      // round ends carry the edge past its corners, where it would otherwise stop short
+      ctx.lineCap = 'round';
+      for (const [reach, alpha] of EDGE_STROKES) {
         ctx.globalAlpha = alpha;
-        ctx.fill();
-      });
-      ctx.globalAlpha = 1;
+        ctx.lineWidth = reach * 2;
+        ctx.stroke(path);
+      }
+      ctx.restore();
     }
   }
 
